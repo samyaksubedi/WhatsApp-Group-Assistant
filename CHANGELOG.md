@@ -4,7 +4,14 @@ Newest first. Add an entry with every push.
 
 ## 2026-12-08
 
-First version.
+**Only me**
+
+- **Only me mode** (Settings): link your own number and read summaries in the panel. The bot saves approved groups' messages, yours included, but sends nothing on WhatsApp and ignores commands and private chats
+- **Summarise screen**: admins ask for a summary or an explanation in the panel, in either mode
+- **Remove WhatsApp account** (Settings): unlinks the number and shows a new QR code
+- **Delete all data** (Settings): deletes everything except admin logins and the linked account
+
+First version:
 
 - **Bot**: saves approved groups' messages, answers `explain` and `/` commands by DM, and understands plain questions such as "@Bot what is ROI?"
 - **Media**: reads voice notes, images, documents, links and (if turned on) videos

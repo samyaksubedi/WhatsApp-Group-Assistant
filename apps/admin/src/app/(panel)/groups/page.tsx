@@ -10,7 +10,7 @@ export default function Groups() {
   const owner = useOwner();
   if (!data) return <Loading error={error} />;
   return <Page title="Groups"><Card><Note note={note} />
-    {!data.length ? <Empty>No groups yet. Add the bot&apos;s number to your WhatsApp group and it appears here.</Empty> :
+    {!data.length ? <Empty>No groups yet. Groups the linked number is in appear here.</Empty> :
       <Table head={["Group", "Status", "Members", "Messages", ""]}>{data.map((g) => <tr key={g.id}>
         <td><Link href={`/groups/${g.id}`} className="font-medium hover:underline">{g.name}</Link></td>
         <td><Badge tone={g.status === "active" ? "green" : g.status === "pending" ? "amber" : "gray"}>{g.status === "active" ? "On" : g.status === "pending" ? "Needs approval" : "Off"}</Badge></td>

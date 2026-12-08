@@ -1,9 +1,10 @@
-import { and, asc, count, desc, eq, gte, ilike, inArray, lt, or, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { and, asc, count, desc, eq, gte, ilike, inArray, isNull, lt, max, or, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import QRCode from "qrcode";
 import { z } from "zod";
-import { cleanName, groupSettingsSchema, LEVELS, nameOf, readSettings } from "@wa/core";
-import { adminUsers, auditLog, blocks, dropBlocksAt, dropPagesAt, eraseMember, getState, groupMembers, groups, memberNameHistory, members, messages, pages, setState, summaries, usage, type BotStatus } from "@wa/db";
+import { cleanName, cleanText, groupSettingsSchema, LEVELS, nameOf, readSettings, type AskResult, type SummariseRange } from "@wa/core";
+import { adminUsers, auditLog, blocks, dropBlocksAt, dropPagesAt, eraseEverything, eraseMember, getState, groupMembers, groups, isPrivate, memberNameHistory, members, messages, pages, setState, summaries, usage, type BotStatus } from "@wa/db";
 import { audit, HttpError, idParam, type ApiDeps } from "./app.ts";
 import { createResetToken, normalEmail } from "./auth.ts";
 
@@ -31,7 +32,8 @@ export async function adminRoutes(app: FastifyInstance, d: ApiDeps) {
     const monthStart = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1));
     const cost = async (since: Date) => (await db.select({ c: sql<number>`coalesce(sum(${usage.costUsd}),0)::float8` }).from(usage).where(gte(usage.createdAt, since)))[0]!.c;
     const day = (col: unknown) => sql<string>`to_char(${col} at time zone 'UTC', 'YYYY-MM-DD')`;
-    const [state, msgs, sums, costToday, costMonth, counts, msgDays, costDays] = await Promise.all([
+    const [solo, state, msgs, sums, costToday, costMonth, counts, msgDays, costDays] = await Promise.all([
+      isPrivate(db),
       getState<BotStatus>(db, "status"),
       db.select({ n: count() }).from(messages).where(gte(messages.sentAt, today)),
       db.select({ n: count() }).from(summaries).where(gte(summaries.createdAt, today)),
@@ -45,6 +47,7 @@ export async function adminRoutes(app: FastifyInstance, d: ApiDeps) {
     const { qr, ...status } = state?.value ?? { connection: "closed" as const, since: new Date().toISOString() };
     const showQr = alive && qr && status.connection === "qr" && req.user!.role === "owner";
     return {
+      private: solo,
       bot: alive ? status : { ...status, connection: "offline", lastError: "The bot process isn't running" },
       qr: showQr ? await QRCode.toDataURL(qr, { margin: 1, width: 280 }) : null,
       messagesToday: msgs[0]!.n, summariesToday: sums[0]!.n, costToday, costMonth,
@@ -61,6 +64,70 @@ export async function adminRoutes(app: FastifyInstance, d: ApiDeps) {
     await setState(db, "request", "reconnect");
     await audit(d, req, "bot.reconnect");
     return { ok: true };
+  });
+
+  app.post("/bot/unlink", async (req) => {
+    await queues.clearOutbox(); // those were written for the old account to send
+    await setState(db, "unlink", true);
+    await audit(d, req, "bot.unlink");
+    return { ok: true };
+  });
+
+  // "Only me" mode
+  app.get("/mode", async () => ({ private: await isPrivate(db) }));
+  app.patch("/mode", async (req) => {
+    const body = z.object({ private: z.boolean() }).parse(req.body);
+    await setState(db, "private", body.private);
+    if (body.private) await queues.clearOutbox(); // so nothing is sent late if it's turned off again
+    await audit(d, req, "mode.update", body);
+    return { ok: true };
+  });
+
+  app.post("/data/delete", async (req) => {
+    z.object({ confirm: z.literal("DELETE", { message: "Type DELETE to confirm" }) }).parse(req.body);
+    await queues.clear();
+    await eraseEverything(db);
+    await setState(db, "request", "sync"); // list the groups again, for approval
+    await audit(d, req, "data.delete");
+    return { ok: true };
+  });
+
+  // Questions asked in the panel. The answer is saved and shown there, never sent on WhatsApp.
+  app.post("/ask", async (req) => {
+    const base = { groupId: z.number().int(), level: z.enum(LEVELS), length: z.enum(["short", "normal", "detailed"]).default("normal") };
+    const body = z.discriminatedUnion("type", [
+      z.object({ ...base, type: z.literal("explain"), term: z.string().trim().min(1).max(80) }),
+      z.object({ ...base, type: z.literal("summarise"), range: z.discriminatedUnion("kind", [
+        z.object({ kind: z.literal("new") }),
+        z.object({ kind: z.literal("count"), count: z.number().int().min(1).max(100_000) }),
+        z.object({ kind: z.literal("hours"), hours: z.number().positive().max(168) }),
+      ]) }),
+    ]).parse(req.body);
+    const g = await loadGroup(body.groupId);
+    const asker = { groupId: g.id, memberId: null, level: body.level, length: body.length };
+    const opts = { jobId: `ask-${randomUUID()}`, attempts: 2, backoff: { type: "fixed", delay: 3000 } };
+    if (body.type === "explain") await queues.tasks.add("explain", { ...asker, type: "explain", term: cleanText(body.term) }, opts);
+    else {
+      let range: SummariseRange;
+      if (body.range.kind === "new") {
+        // Everything after the last summary made here, or a day's worth the first time.
+        const [last] = await db.select({ seq: max(summaries.endSeq) }).from(summaries).where(and(eq(summaries.groupId, g.id), eq(summaries.kind, "summary"), isNull(summaries.memberId)));
+        range = last?.seq ? { kind: "count", count: g.lastSeq - last.seq } : { kind: "hours", hours: 24 };
+      } else range = body.range;
+      await queues.tasks.add("summarise", { ...asker, type: "summarise", to: g.lastSeq, range }, opts);
+    }
+    return { id: opts.jobId };
+  });
+  app.get("/ask/:id", async (req) => {
+    const { id } = z.object({ id: z.string().regex(/^ask-[\w-]{36}$/) }).parse(req.params);
+    const job = await queues.tasks.getJob(id);
+    if (!job) throw new HttpError(404, "That question is gone. Please ask again.");
+    if (await job.isFailed()) return { done: true, message: "Something went wrong. The Jobs page shows why." };
+    const result = (await job.isCompleted()) ? job.returnvalue as AskResult | null : null;
+    if (!result) return { done: false };
+    if ("message" in result) return { done: true, message: result.message.replace(/\*/g, "") };
+    const [a] = await db.select({ text: summaries.text }).from(summaries).where(eq(summaries.id, result.answerId));
+    return { done: true, text: a?.text ?? "" };
   });
 
   // Groups
@@ -94,6 +161,7 @@ export async function adminRoutes(app: FastifyInstance, d: ApiDeps) {
   app.post("/groups/:id/test-recap", async (req) => {
     const g = await loadGroup(idParam(req));
     const { memberId } = z.object({ memberId: z.number().int() }).parse(req.body);
+    if (await isPrivate(db)) throw new HttpError(400, "Only-me mode is on, so nothing is sent on WhatsApp");
     const [m] = await db.select().from(groupMembers).where(and(eq(groupMembers.groupId, g.id), eq(groupMembers.memberId, memberId), eq(groupMembers.active, true)));
     if (!m) throw new HttpError(404, "That person isn't in this group");
     await queues.tasks.add("recap", { type: "recap", groupId: g.id, day: new Date().toISOString().slice(0, 10), testMemberId: memberId });
@@ -105,7 +173,7 @@ export async function adminRoutes(app: FastifyInstance, d: ApiDeps) {
     const g = await loadGroup(idParam(req));
     if (g.status !== "active") throw new HttpError(400, "Turn the group on first");
     const s = readSettings(g.settings);
-    if (s.recapDelivery === "dm") {
+    if (s.recapDelivery === "dm" && !(await isPrivate(db))) {
       const [r] = await db.select({ n: count() }).from(groupMembers).where(and(eq(groupMembers.groupId, g.id), eq(groupMembers.active, true), eq(groupMembers.subscribed, true)));
       if (!r!.n) throw new HttpError(400, "Nobody has subscribed yet. Members join with /subscribe.");
     }

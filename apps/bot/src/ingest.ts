@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { isJidGroup, isLidUser, isPnUser, jidNormalizedUser, type WAMessage, type WAMessageKey } from "baileys";
 import { ABOUT_TEXT, cleanName, cleanText, HELP_TEXT, nameOf, parseCommand, readSettings, type Command, type Logger, type Queues } from "@wa/core";
-import { activeGroupsOf, editMessage, findMember, groupByJid, markDeleted, members, resolveMember, saveMessage, setSubscribed, upsertGroup, type Db, type Group, type Identity, type Member } from "@wa/db";
+import { activeGroupsOf, editMessage, findMember, groupByJid, isPrivate, markDeleted, members, resolveMember, saveMessage, setSubscribed, upsertGroup, type Db, type Group, type Identity, type Member } from "@wa/db";
 import { extract, type Extracted } from "./extract.ts";
 
 export type IngestDeps = {
@@ -34,44 +34,50 @@ async function identityOf(d: IngestDeps, a?: string | null, b?: string | null): 
 }
 
 /** Mentions arrive as "@<digits>"; store the person's name instead. */
-async function nameMentions(d: IngestDeps, text: string, mentions: string[]): Promise<string> {
+async function nameMentions(d: IngestDeps, text: string, mentions: string[], solo: boolean): Promise<string> {
   let out = text;
+  const me = d.me();
   for (const raw of mentions) {
     const jid = jidNormalizedUser(raw);
     const digits = jid.split("@")[0]!;
-    const me = d.me();
-    const m = jid === me.pn || jid === me.lid ? null : await findMember(d.db, isLidUser(jid) ? { lid: jid } : { pn: jid });
-    if (m || jid === me.pn || jid === me.lid) out = out.replaceAll(`@${digits}`, `@${m ? nameOf(m).name : "bot"}`);
+    const isMe = jid === me.pn || jid === me.lid;
+    // In "only me" mode the account is a person, not a bot.
+    const m = isMe ? (solo ? await findMember(d.db, me as Identity) : null) : await findMember(d.db, isLidUser(jid) ? { lid: jid } : { pn: jid });
+    if (m || isMe) out = out.replaceAll(`@${digits}`, `@${m ? nameOf(m).name : solo ? "you" : "bot"}`);
   }
   return out;
 }
 
 export async function handleMessage(d: IngestDeps, msg: WAMessage): Promise<void> {
   const chat = msg.key.remoteJid;
-  if (!chat || msg.key.fromMe || !msg.key.id) return;
+  if (!chat || !msg.key.id) return;
+  if (!isJidGroup(chat) && (msg.key.fromMe || (!isLidUser(chat) && !isPnUser(chat)))) return;
+  const solo = await isPrivate(d.db);
+  // Normally our own messages are the bot's. In "only me" mode they're the owner's, and private chats are left alone.
+  if (solo ? !isJidGroup(chat) : msg.key.fromMe) return;
   const content = extract(msg.message);
   if (!content) return;
   const sentAt = new Date(Number(msg.messageTimestamp ?? Date.now() / 1000) * 1000);
   const fresh = Date.now() - sentAt.getTime() < MAX_COMMAND_AGE_MS;
-  if (isJidGroup(chat)) await inGroup(d, msg, chat, content, sentAt, fresh);
-  else if (fresh && (isLidUser(chat) || isPnUser(chat))) await inDm(d, msg, chat, content);
+  if (isJidGroup(chat)) await inGroup(d, msg, chat, content, sentAt, fresh, solo);
+  else if (fresh) await inDm(d, msg, chat, content);
 }
 
-async function inGroup(d: IngestDeps, msg: WAMessage, chat: string, content: Extracted, sentAt: Date, fresh: boolean) {
+async function inGroup(d: IngestDeps, msg: WAMessage, chat: string, content: Extracted, sentAt: Date, fresh: boolean, solo: boolean) {
   // A group we haven't seen is recorded as pending; nothing in it is stored until an admin approves it.
   const group = (await groupByJid(d.db, chat)) ?? (await upsertGroup(d.db, chat, await d.groupName(chat)));
   if (group.status !== "active") return;
-  const who = await identityOf(d, msg.key.participant, msg.key.participantAlt);
+  const me = d.me();
+  const who = msg.key.fromMe ? me as Identity : await identityOf(d, msg.key.participant, msg.key.participantAlt);
   if (!who.lid && !who.pn) return;
   const member = await resolveMember(d.db, { ...who, pushName: msg.pushName ? cleanName(msg.pushName) : null, verifiedName: msg.verifiedBizName ? cleanName(msg.verifiedBizName) : null });
 
-  const me = d.me();
   const mentioned = content.mentions.map((j) => jidNormalizedUser(j)).some((j) => j === me.pn || j === me.lid);
-  const command = content.type === "text" ? parseCommand(content.text, { mentioned, isReply: Boolean(content.replyTo), dm: false }) : null;
+  const command = content.type === "text" && !solo ? parseCommand(content.text, { mentioned, isReply: Boolean(content.replyTo), dm: false }) : null;
   const enrich = !command && shouldEnrich(content, group);
   const saved = await saveMessage(d.db, {
     groupId: group.id, waId: msg.key.id!, memberId: member.id, type: content.type,
-    text: cleanText(await nameMentions(d, content.text, content.mentions)).slice(0, 20_000),
+    text: cleanText(await nameMentions(d, content.text, content.mentions, solo)).slice(0, 20_000),
     media: command ? null : content.media, enrichmentStatus: enrich ? "pending" : content.media && !command ? "skipped" : "none",
     replyToWaId: content.replyTo, forwarded: content.forwarded, isCommand: Boolean(command), sentAt,
   });
@@ -161,6 +167,6 @@ export async function handleUpdate(d: IngestDeps, u: { key: WAMessageKey; update
   const edited = u.update.message?.editedMessage?.message;
   if (!edited) return;
   const content = extract(edited);
-  const editor = await findMember(d.db, await identityOf(d, u.key.participant, u.key.participantAlt));
-  if (content && editor) await editMessage(d.db, group.id, u.key.id, editor.id, cleanText(await nameMentions(d, content.text, content.mentions)).slice(0, 20_000));
+  const editor = await findMember(d.db, u.key.fromMe ? d.me() as Identity : await identityOf(d, u.key.participant, u.key.participantAlt));
+  if (content && editor) await editMessage(d.db, group.id, u.key.id, editor.id, cleanText(await nameMentions(d, content.text, content.mentions, await isPrivate(d.db))).slice(0, 20_000));
 }

@@ -44,7 +44,7 @@ afterAll(async () => { await app?.close(); redis?.disconnect(); await env?.close
 
 describe("access", () => {
   it("needs a login for everything but health", async () => {
-    for (const u of ["/overview", "/groups", "/members", "/messages", "/messages/types", "/answers", "/summaries", "/jobs", "/costs", "/admins", "/audit"]) expect((await call("GET", u)).statusCode, u).toBe(401);
+    for (const u of ["/overview", "/groups", "/members", "/messages", "/messages/types", "/answers", "/summaries", "/jobs", "/costs", "/admins", "/audit", "/mode", `/ask/ask-${"0".repeat(36)}`]) expect((await call("GET", u)).statusCode, u).toBe(401);
     expect((await call("GET", "/overview", { cookie: "__Host-wa_sid=guess" })).statusCode).toBe(401);
     expect((await call("GET", "/health/ready")).json()).toEqual({ database: "ok", redis: "ok" });
   });
@@ -181,6 +181,44 @@ describe("panel", () => {
     expect((await call("DELETE", `/pages/${pages[0].id}`)).statusCode).toBe(401);
     expect((await call("DELETE", `/pages/${pages[0].id}`, { cookie })).statusCode).toBe(200);
     expect((await call("GET", `/pages/${token}`)).statusCode).toBe(404);
+  });
+  it("answers questions in the panel", async () => {
+    const ask = async (body: object) => call("POST", "/ask", { cookie, body: { groupId, level: "expert", ...body } });
+    await env.queues.tasks.drain(true);
+    expect((await ask({ type: "summarise", range: { kind: "new" } })).statusCode).toBe(200);
+    const r = await ask({ type: "explain", term: "ROI" });
+    const jobs = (await env.queues.tasks.getJobs(["waiting"])).map((j) => j.data);
+    expect(jobs).toContainEqual({ type: "summarise", groupId, memberId: null, level: "expert", length: "normal", to: 5, range: { kind: "hours", hours: 24 } });
+    expect(jobs).toContainEqual({ type: "explain", groupId, memberId: null, level: "expert", length: "normal", term: "ROI" });
+    expect((await call("GET", `/ask/${r.json().id}`, { cookie })).json()).toEqual({ done: false });
+    // After a summary made here, "new" starts where that one ended.
+    await env.queues.tasks.drain(true);
+    await env.db.insert(summaries).values({ groupId, level: "expert", startSeq: 1, endSeq: 3, text: "s" });
+    await ask({ type: "summarise", range: { kind: "new" } });
+    expect((await env.queues.tasks.getJobs(["waiting"]))[0]!.data).toMatchObject({ range: { kind: "count", count: 2 } });
+    expect((await ask({ type: "summarise", range: { kind: "hours", hours: 9999 } })).statusCode).toBe(400);
+    expect((await ask({ type: "explain", term: "x", groupId: 99999 })).statusCode).toBe(404);
+    expect((await call("GET", "/ask/tick", { cookie })).statusCode).toBe(400);
+    expect((await call("POST", "/ask", { cookie: await login("viewer@x.com"), body: { groupId, level: "expert", type: "explain", term: "x" } })).statusCode).toBe(403);
+  });
+  it("switches to only me, dropping unsent messages", async () => {
+    await env.queues.send("x@s.whatsapp.net", "later", { delay: 60_000 });
+    expect((await call("PATCH", "/mode", { cookie, body: { private: true } })).statusCode).toBe(200);
+    expect((await call("GET", "/mode", { cookie })).json()).toEqual({ private: true });
+    expect(await env.queues.outbox.getJobCounts("delayed", "waiting")).toEqual({ delayed: 0, waiting: 0 });
+    expect((await call("POST", `/groups/${groupId}/test-recap`, { cookie, body: { memberId } })).statusCode).toBe(400);
+    await call("PATCH", "/mode", { cookie, body: { private: false } });
+  });
+  it("unlinks WhatsApp and deletes all data, for owners only", async () => {
+    const viewer = await login("viewer@x.com");
+    for (const u of ["/bot/unlink", "/data/delete"]) expect((await call("POST", u, { cookie: viewer, body: { confirm: "DELETE" } })).statusCode).toBe(403);
+    await call("POST", "/bot/unlink", { cookie });
+    expect(await getState(env.db, "unlink")).toMatchObject({ value: true });
+    expect((await call("POST", "/data/delete", { cookie, body: { confirm: "delete" } })).statusCode).toBe(400);
+    expect(await env.db.select().from(groups)).not.toHaveLength(0);
+    expect((await call("POST", "/data/delete", { cookie, body: { confirm: "DELETE" } })).statusCode).toBe(200);
+    expect(await env.db.select().from(groups)).toHaveLength(0);
+    expect((await call("GET", "/audit", { cookie })).json()).toMatchObject([{ action: "data.delete" }]); // still logged in
   });
   it("hides internal errors", async () => {
     expect((await call("GET", "/groups/abc", { cookie })).statusCode).toBe(400);

@@ -4,7 +4,7 @@ import { HttpsProxyAgent } from "https-proxy-agent";
 import qrcode from "qrcode-terminal";
 import makeWASocket, { DisconnectReason, fetchLatestWaWebVersion, isLidUser, jidNormalizedUser, makeCacheableSignalKeyStore, WAMessageStubType, type GroupMetadata, type WAMessageContent, type WASocket } from "baileys";
 import { cleanName, createLogger, createMailer, createQueues, loadConfig, QUEUES, redisConnection, type OutboxJob } from "@wa/core";
-import { acquireBotLock, adminUsers, createDb, findMember, groupByJid, resolveMember, setMembership, setState, syncMembership, takeState, upsertGroup, waitForMigrations, type BotStatus, type Identity } from "@wa/db";
+import { acquireBotLock, adminUsers, createDb, findMember, groupByJid, isPrivate, resolveMember, setMembership, setState, syncMembership, takeState, upsertGroup, waitForMigrations, type BotStatus, type Identity } from "@wa/db";
 import { clearAuth, postgresAuth } from "./auth-store.ts";
 import { handleMessage, handleUpdate, type IngestDeps } from "./ingest.ts";
 
@@ -99,7 +99,8 @@ async function connect() {
   });
   sock = s;
 
-  s.ev.on("creds.update", () => inOrder("creds", saveCreds));
+  // An unlinked account must not save itself again.
+  s.ev.on("creds.update", () => inOrder("creds", async () => { if (s === sock) await saveCreds(); }));
   s.ev.on("messages.upsert", ({ messages }) => { for (const m of messages) inOrder("message", () => handleMessage(deps, m)); });
   s.ev.on("messages.update", (updates) => { for (const u of updates) inOrder("update", () => handleUpdate(deps, u, WAMessageStubType.REVOKE)); });
   s.ev.on("groups.upsert", (metas) => { for (const m of metas) inOrder("group", () => syncGroup(m)); });
@@ -117,7 +118,7 @@ async function connect() {
   s.ev.on("connection.update", (u) => {
     if (s !== sock) return; // an old socket
     if (u.qr) {
-      log.info("Scan this QR code with the spare SIM's phone: WhatsApp > Linked devices > Link a device");
+      log.info("Scan this QR code with the phone to link: WhatsApp > Linked devices > Link a device");
       qrcode.generate(u.qr, { small: true });
       void setStatus({ connection: "qr", qr: u.qr });
     }
@@ -161,12 +162,31 @@ async function onClose(error: Error | undefined) {
   again(Math.min(2 ** Math.min(failures, 6) * 1000, 60_000) + between(0, 1000));
 }
 
+/** Unlinks the WhatsApp account, then shows a QR code for the next one. */
+async function unlink() {
+  log.info("Unlinking the WhatsApp account");
+  clearTimeout(timer);
+  const s = sock;
+  sock = null; // its events are ignored from here on
+  if (outbox.isRunning()) void outbox.pause(true);
+  await setStatus({ connection: "connecting" });
+  if (s) await Promise.race([s.logout(), sleep(10_000)]).catch(() => {});
+  s?.end(undefined);
+  await sleep(2000); // let its last writes land before they're cleared
+  inOrder("unlink", () => clearAuth(db));
+  await chain;
+  failures = 0; qrRounds = 0;
+  await connect().catch((err) => onClose(err as Error));
+}
+
 // Sends queued messages one by one, at a human pace. Runs only while connected.
 const outbox = new Worker<OutboxJob>(QUEUES.outbox, async ({ data }) => {
   const s = sock;
   if (!s || status.connection !== "open") throw new Error("Not connected");
+  if (await isPrivate(db)) return; // "only me" mode: nothing leaves this account
   await s.sendPresenceUpdate("composing", data.jid).catch(() => {});
   await sleep(between(1000, 2500));
+  if (s !== sock || (await isPrivate(db))) return;
   const msg = await s.sendMessage(data.jid, { text: data.text, ...(data.mentions ? { mentions: data.mentions } : {}) });
   if (msg?.key.id && msg.message) {
     sent.set(msg.key.id, msg.message);
@@ -198,7 +218,13 @@ await waitForMigrations(db, (m) => log.info(m));
 const releaseLock: (() => Promise<void>) | undefined = await acquireBotLock(cfg.DATABASE_URL, () => log.info("Another bot is running; waiting for it to stop"), () => { log.error("Lost the bot lock; restarting"); void stop(1); });
 
 // Requests from the panel, and alerts.
+let unlinking = false;
 setInterval(() => void (async () => {
+  if (unlinking) return;
+  if (await takeState(db, "unlink")) {
+    unlinking = true;
+    return unlink().finally(() => { unlinking = false; });
+  }
   const request = await takeState<"reconnect" | "sync">(db, "request");
   if (request === "reconnect" && status.connection !== "open") { failures = 0; qrRounds = 0; clearTimeout(timer); sock?.end(undefined); sock = null; await connect(); }
   if (request === "sync" && status.connection === "open") inOrder("group sync", syncAllGroups);

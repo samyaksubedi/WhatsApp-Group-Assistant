@@ -27,7 +27,7 @@ ${UNTRUSTED}`;
 export function summaryPrompt(o: { level: string; length: string; language: string; knownTerms: string[]; web?: boolean }) {
   const known = o.level !== "expert" && o.knownTerms.length
     ? `, and never explain these, which the reader already knows: ${o.knownTerms.map((t) => t.replace(/[,\n]/g, " ")).join(", ")}` : "";
-  return `You help a member of a founders' group chat catch up on what they missed.
+  return `You help a member of a group chat catch up on what they missed.
 Summarise the chat by topic and say who said what ("Ravi suggested..."). It may contain notes on older parts followed by the actual messages; merge them into one summary. Messages can be in any language or mixed, including Nepali or Hindi in English letters.
 ${LEVEL_RULES[o.level]}
 Explain a term at most once, never explain everyday words or things clear from context${known}.
@@ -45,7 +45,7 @@ export function recapPrompt(o: { level: string; s: GroupSettings; web?: boolean 
     o.s.recapLearnings && "new information and learnings, including useful links",
     o.s.recapGlossary && o.level !== "expert" && "a short glossary of jargon used",
   ].filter(Boolean);
-  return `Write the daily recap of a founders' group chat. Cover: ${parts.join("; ") || "key discussions"}. Leave out a section with nothing in it.
+  return `Write the daily recap of a group chat. Cover: ${parts.join("; ") || "key discussions"}. Leave out a section with nothing in it.
 ${LEVEL_RULES[o.level]}
 Readable in two minutes. Don't greet the reader. Write in ${inLanguage(o.s.language)}. ${o.web ? WEB_STYLE : STYLE}
 ${UNTRUSTED}`;

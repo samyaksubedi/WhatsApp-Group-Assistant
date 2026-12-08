@@ -17,6 +17,15 @@ export async function takeState<T>(db: Db, key: string): Promise<T | null> {
   return row ? (row.value as T) : null;
 }
 
+/** "Only me" mode: the bot saves messages but never sends or answers anything on WhatsApp. */
+export const isPrivate = async (db: Db) => (await getState<boolean>(db, "private"))?.value === true;
+
+/** Forgets everything collected. Admin logins, the linked WhatsApp account and "only me" mode stay. */
+export async function eraseEverything(db: Db) {
+  // Ids aren't restarted, so a job still running can't hit a new row by accident.
+  await db.execute(sql`truncate groups, members, group_members, member_name_history, member_terms_seen, messages, blocks, summaries, recaps, pages, link_cache, usage, audit_log`);
+}
+
 export async function costSince(db: Db, groupId: number, period: "day" | "month"): Promise<number> {
   const start = new Date();
   start.setUTCHours(0, 0, 0, 0);

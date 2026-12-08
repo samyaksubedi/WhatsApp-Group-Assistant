@@ -9,9 +9,10 @@ import { MeContext, type Me } from "@/lib/me";
 // The first four are the phone's tabs; the rest are under More.
 const NAV = [
   ["/", "Overview", "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"],
-  ["/groups", "Groups", "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a7 7 0 0 1 14 0v1M16 3.5a4 4 0 0 1 0 7M18.5 14.5a6 6 0 0 1 3.5 5.5v1"],
+  ["/ask", "Summarise", "M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 16v5M16.5 18.5h5"],
   ["/messages", "Messages", "M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5z"],
   ["/answers", "Answers", "M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h5"],
+  ["/groups", "Groups", "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a7 7 0 0 1 14 0v1M16 3.5a4 4 0 0 1 0 7M18.5 14.5a6 6 0 0 1 3.5 5.5v1"],
   ["/members", "Members", "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0"],
   ["/jobs", "Jobs", "M4 6h16M4 12h16M4 18h10"],
   ["/costs", "Costs", "M12 3v18M16.5 8c0-1.5-2-2.5-4.5-2.5S7.5 6.5 7.5 8.5c0 4.5 9.5 2.5 9.5 7 0 2-2 3-5 3s-5-1-5-2.5"],

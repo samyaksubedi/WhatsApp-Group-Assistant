@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
-import { blockPrompt, cleanText, explainPrompt, formatChat, planRange, readSettings, summaryPrompt, toWhatsApp, uniqueNames, wrapChat, type ExplainJob, type SummariseJob } from "@wa/core";
-import { addTermsSeen, allNamedMembers, blocks, costSince, createPage, firstSeqAfter, messageByWaId, messagesInRange, pendingInRange, summaries, termsSeen, type Group } from "@wa/db";
+import { blockPrompt, cleanText, explainPrompt, formatChat, planRange, readSettings, summaryPrompt, toWhatsApp, uniqueNames, wrapChat, type AskResult, type ExplainJob, type SummariseJob } from "@wa/core";
+import { addTermsSeen, allNamedMembers, blocks, costSince, createPage, firstSeqAfter, isPrivate, messageByWaId, messagesInRange, pendingInRange, summaries, termsSeen, type Group } from "@wa/db";
 import { jidOf, loadGroup, loadMember, pageUrl, type Deps } from "./deps.ts";
 
 /** Gives voice notes and images still being processed a moment to finish. */
@@ -47,10 +47,20 @@ export async function overBudget(d: Deps, group: Group): Promise<string | null> 
   return null;
 }
 
-export async function summarise(d: Deps, job: SummariseJob, key: string): Promise<void> {
-  const [group, member] = [await loadGroup(d.db, job.groupId), await loadMember(d.db, job.memberId)];
+/** Who to answer, or null when "only me" mode was turned on after a member asked. */
+async function asker(d: Deps, job: SummariseJob | ExplainJob, key: string) {
+  if (job.memberId === null) return { member: null, level: job.level, length: job.length, send: async (message: string): Promise<AskResult> => ({ message }) };
+  if (await isPrivate(d.db)) return null;
+  const member = await loadMember(d.db, job.memberId);
+  return { member, level: member.level, length: member.summaryLength, send: (text: string) => d.queues.send(jidOf(member), text, { key: `out-${key}` }) };
+}
+
+export async function summarise(d: Deps, job: SummariseJob, key: string): Promise<AskResult | void> {
+  const group = await loadGroup(d.db, job.groupId);
+  const who = await asker(d, job, key);
+  if (!who) return;
+  const { member, send } = who;
   const s = readSettings(group.settings);
-  const send = (text: string) => d.queues.send(jidOf(member), text, { key: `out-${key}` });
   const spent = await overBudget(d, group);
   if (spent) return send(spent);
 
@@ -73,13 +83,17 @@ export async function summarise(d: Deps, job: SummariseJob, key: string): Promis
 
   const { chat, count } = await gather(d, group, from, job.to);
   if (!count) return send(`You're all caught up on *${group.name}*.`);
-  const level = member.level ?? s.defaultLevel;
-  const web = s.summaryFormat === "link";
+  const level = who.level ?? s.defaultLevel;
+  const web = !member || s.summaryFormat === "link";
   const out = await d.llm.summary({
     groupId: group.id, kind: "text", user: chat,
-    system: summaryPrompt({ level, length: member.summaryLength, language: s.language, knownTerms: await termsSeen(d.db, member.id), web }),
+    system: summaryPrompt({ level, length: who.length, language: s.language, knownTerms: member ? await termsSeen(d.db, member.id) : [], web }),
   });
   const text = web ? out.summary.trim() : toWhatsApp(out.summary);
+  if (!member) {
+    const [saved] = await d.db.insert(summaries).values({ kind: "summary", groupId: group.id, level, startSeq: from, endSeq: job.to, text: note ? `_${note}_\n\n${text}` : text }).returning();
+    return { answerId: saved!.id };
+  }
   await d.db.insert(summaries).values({ kind: "summary", groupId: group.id, memberId: member.id, level, startSeq: from, endSeq: job.to, text });
   await addTermsSeen(d.db, member.id, out.explainedTerms);
   if (web) {
@@ -95,14 +109,18 @@ export async function summarise(d: Deps, job: SummariseJob, key: string): Promis
   await send(`*${group.name}* · ${count} ${count === 1 ? "message" : "messages"}\n${note ? `_${note}_\n` : ""}\n${text}`);
 }
 
-export async function explainTerm(d: Deps, job: ExplainJob, key: string): Promise<void> {
-  const [group, member] = [await loadGroup(d.db, job.groupId), await loadMember(d.db, job.memberId)];
+export async function explainTerm(d: Deps, job: ExplainJob, key: string): Promise<AskResult | void> {
+  const group = await loadGroup(d.db, job.groupId);
+  const who = await asker(d, job, key);
+  if (!who) return;
+  const { member, send } = who;
   const s = readSettings(group.settings);
-  const send = (text: string) => d.queues.send(jidOf(member), text, { key: `out-${key}` });
+  const level = who.level ?? s.defaultLevel;
   const spent = await overBudget(d, group);
   if (spent) return send(spent);
-  const text = await d.llm.text({ groupId: group.id, kind: "text", system: explainPrompt(member.level ?? s.defaultLevel, s.language), user: job.term });
-  await d.db.insert(summaries).values({ kind: "explain", term: job.term, groupId: group.id, memberId: member.id, level: member.level ?? s.defaultLevel, text: toWhatsApp(text) });
+  const text = await d.llm.text({ groupId: group.id, kind: "text", system: explainPrompt(level, s.language), user: job.term });
+  const [saved] = await d.db.insert(summaries).values({ kind: "explain", term: job.term, groupId: group.id, memberId: member?.id ?? null, level, text: toWhatsApp(text) }).returning();
+  if (!member) return { answerId: saved!.id };
   await addTermsSeen(d.db, member.id, [job.term]);
   await send(toWhatsApp(text));
 }

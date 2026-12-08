@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { greeting, planStagger, readSettings, recapPrompt, toWhatsApp, type RecapJob } from "@wa/core";
-import { createPage, dropExpiredPages, firstSeqAfter, groups, pageByKey, recaps, subscribersOf, summaries, type Level } from "@wa/db";
+import { createPage, dropExpiredPages, firstSeqAfter, groups, isPrivate, pageByKey, recaps, subscribersOf, summaries, type Level } from "@wa/db";
 import { jidOf, loadGroup, loadMember, pageUrl, type Deps } from "./deps.ts";
 import { gather, overBudget } from "./summarise.ts";
 
@@ -33,9 +33,11 @@ export async function recap(d: Deps, job: RecapJob): Promise<void> {
   const extra = Boolean(job.testMemberId ?? job.runId); // never becomes the day's real recap
   const run = `${group.id}-${job.day}${job.runId ? `-${job.runId}` : ""}`;
   const test = job.testMemberId ? await loadMember(d.db, job.testMemberId) : null;
-  const people = test ? [test] : s.recapDelivery === "dm" ? await subscribersOf(d.db, group.id) : [];
+  const solo = await isPrivate(d.db); // "only me" mode: it's only saved, for the panel
+  if (solo && test) return;
+  const people = test ? [test] : !solo && s.recapDelivery === "dm" ? await subscribersOf(d.db, group.id) : [];
   const toGroup = !test && s.recapDelivery === "group";
-  if (!toGroup && !people.length) return;
+  if (!solo && !toGroup && !people.length) return;
   const from = await firstSeqAfter(d.db, group.id, new Date(Date.now() - s.recapHours * 3_600_000));
   if (from === null) {
     if (test) await d.queues.send(jidOf(test), `Nothing was said in *${group.name}* in the last ${s.recapHours} hours, so there's no recap.`);
@@ -44,10 +46,10 @@ export async function recap(d: Deps, job: RecapJob): Promise<void> {
 
   // At most one version per level, never one per person.
   const levelOf = (m: { level: Level | null }) => m.level ?? s.defaultLevel;
-  const levels = toGroup ? [s.defaultLevel] : [...new Set(people.map(levelOf))];
+  const levels = solo || toGroup ? [s.defaultLevel] : [...new Set(people.map(levelOf))];
   const versions = new Map<Level, string>();
   let gathered: { chat: string; count: number } | null = null;
-  const web = s.recapFormat === "link";
+  const web = !solo && s.recapFormat === "link";
   for (const level of levels) {
     const pageKey = `recap-${run}-${level}${test ? `-test-${Date.now()}` : ""}`;
     const made = web ? await pageByKey(d.db, pageKey) : undefined;
@@ -58,8 +60,8 @@ export async function recap(d: Deps, job: RecapJob): Promise<void> {
       if (await overBudget(d, group)) { d.log.warn({ group: group.id }, "recap skipped: over budget"); return; }
       gathered ??= await gather(d, group, from, group.lastSeq);
       if (!gathered.count) return;
-      const written = await d.llm.text({ groupId: group.id, kind: "text", system: recapPrompt({ level, s, web }), user: gathered.chat });
-      text = web ? written : toWhatsApp(written);
+      const written = await d.llm.text({ groupId: group.id, kind: "text", system: recapPrompt({ level, s, web: web || solo }), user: gathered.chat });
+      text = web || solo ? written : toWhatsApp(written);
       await d.db.insert(summaries).values({ kind: "recap", groupId: group.id, memberId: test?.id ?? null, level, startSeq: from, endSeq: group.lastSeq, text });
       if (!extra) await d.db.insert(recaps).values({ groupId: group.id, day: job.day, level, text }).onConflictDoNothing();
     }
@@ -70,6 +72,7 @@ export async function recap(d: Deps, job: RecapJob): Promise<void> {
     } else versions.set(level, toWhatsApp(text));
   }
 
+  if (solo) return;
   if (toGroup) return d.queues.send(group.jid, `*${greeting()}*\n\n${versions.get(s.defaultLevel)}`, { key: `recap-${run}` });
   const times = test ? [0] : planStagger(people.length, s);
   for (const [i, m] of people.entries()) {

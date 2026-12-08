@@ -18,8 +18,8 @@ if (!cfg.OPENAI_API_KEY) log.warn("OPENAI_API_KEY is not set: summaries and medi
 
 const connection = redisConnection(cfg.REDIS_URL);
 /** Without a key, retrying can't help. */
-const guard = async (fn: () => Promise<void>) => {
-  try { await fn(); } catch (err) { throw err instanceof NoApiKeyError ? new UnrecoverableError(err.message) : err; }
+const guard = async <T>(fn: () => Promise<T>) => {
+  try { return await fn(); } catch (err) { throw err instanceof NoApiKeyError ? new UnrecoverableError(err.message) : err; }
 };
 const isFinal = (job: { attemptsMade: number; opts: { attempts?: number } }, err: Error) => err instanceof UnrecoverableError || job.attemptsMade >= (job.opts.attempts ?? 1);
 
@@ -33,16 +33,16 @@ enrichWorker.on("failed", (job, err) => {
 const taskWorker = new Worker<TaskJob>(QUEUES.tasks, (job) => guard(async () => {
   const t = job.data;
   const key = (job.id ?? "").replace(/:/g, "-");
-  if (t.type === "tick") await tick(d);
-  else if (t.type === "summarise") await summarise(d, t, key);
-  else if (t.type === "explain") await explainTerm(d, t, key);
-  else await recap(d, t);
+  if (t.type === "tick") return tick(d);
+  if (t.type === "summarise") return summarise(d, t, key);
+  if (t.type === "explain") return explainTerm(d, t, key);
+  return recap(d, t);
 }), { connection, concurrency: 3, lockDuration: 180_000 });
 taskWorker.on("failed", (job, err) => {
   if (!job) return;
   log.error({ job: job.id, type: job.data.type, err: err.message }, "task failed");
   const t = job.data;
-  if ((t.type === "summarise" || t.type === "explain") && isFinal(job, err)) {
+  if ((t.type === "summarise" || t.type === "explain") && t.memberId !== null && isFinal(job, err)) {
     void loadMember(db, t.memberId).then((m) => queues.send(jidOf(m), "Sorry, something went wrong on my side. Please try again in a few minutes.", { key: `sorry-${job.id}` })).catch(() => {});
   }
 });

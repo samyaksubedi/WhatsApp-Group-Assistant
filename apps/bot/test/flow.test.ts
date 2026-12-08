@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { proto, BufferJSON, type WAMessage } from "baileys";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { TaskJob } from "@wa/core";
-import { acquireBotLock, blocks, eraseMember, findMember, groups, members, memberTermsSeen, messages, pages, publicPage, recaps, saveMessage, setMembership, setSubscribed, summaries, upsertGroup, usage, type Group } from "@wa/db";
+import { acquireBotLock, adminUsers, blocks, botState, eraseEverything, eraseMember, findMember, groups, members, memberTermsSeen, messages, pages, publicPage, recaps, saveMessage, setMembership, setState, setSubscribed, summaries, upsertGroup, usage, type Group } from "@wa/db";
 import { DB_URL, fakeLlm, fresh, log } from "../../../test/helpers.ts";
 import { enrich } from "../../worker/src/enrich.ts";
 import { localTime, recap, tick } from "../../worker/src/recap.ts";
@@ -34,7 +34,7 @@ const wdeps = (llm = fakeLlm().llm) => ({ db: env.db, llm, queues: env.queues, l
 beforeAll(async () => { env = await fresh(); });
 afterAll(async () => { await env?.close(); });
 beforeEach(async () => {
-  for (const t of [pages, messages, blocks, summaries, recaps, usage, members, groups]) await env.db.delete(t);
+  for (const t of [botState, pages, messages, blocks, summaries, recaps, usage, members, groups]) await env.db.delete(t);
   for (const q of [env.queues.enrich, env.queues.tasks, env.queues.outbox]) await q.obliterate({ force: true });
   cooled.clear();
   group = await upsertGroup(env.db, GROUP, "Founders");
@@ -322,7 +322,82 @@ describe("summary links", () => {
   });
 });
 
+describe("only me mode", () => {
+  const ME = { participant: BOT.lid, fromMe: true };
+  beforeEach(() => setState(env.db, "private", true));
+  it("saves messages, the owner's too, and answers nobody", async () => {
+    await say(RAVI, "hi");
+    await say(RAVI, "/summarise 10");
+    await handleMessage(d, wa(RAVI, tagBot("explain")));
+    await say(ME, "my own message", { pushName: "Asha" });
+    await handleMessage(d, wa(RAVI, tagBot("what do you think?")));
+    await handleMessage(d, { key: { remoteJid: RAVI.participant, remoteJidAlt: RAVI.participantAlt, id: "DM", fromMe: false }, message: { conversation: "/help" }, messageTimestamp: now() } as WAMessage);
+    await handleMessage(d, { key: { remoteJid: RAVI.participant, id: "DM2", fromMe: true }, message: { conversation: "private chat" }, messageTimestamp: now() } as WAMessage);
+    const rows = await env.db.select().from(messages).orderBy(messages.seq);
+    expect(rows.map((r) => r.text)).toEqual(["hi", "/summarise 10", "@you explain", "my own message", "@Asha what do you think?"]);
+    expect(rows.every((r) => !r.isCommand)).toBe(true);
+    expect(await tasks()).toHaveLength(0);
+    expect(await outbox()).toHaveLength(0);
+  });
+  it("ignores its own messages when it's off", async () => {
+    await setState(env.db, "private", false);
+    await say(ME, "sent by the bot");
+    expect(await env.db.select().from(messages)).toHaveLength(0);
+  });
+  it("drops a request made just before it was turned on", async () => {
+    await say(PRIYA, "x");
+    const { llm, calls } = fakeLlm();
+    const memberId = (await findMember(env.db, { lid: "222@lid" }))!.id;
+    await summarise(wdeps(llm), { type: "summarise", groupId: group.id, memberId, to: 1, range: { kind: "count", count: 5 } }, "a");
+    await explainTerm(wdeps(llm), { type: "explain", groupId: group.id, memberId, term: "ROI" }, "b");
+    expect(calls).toHaveLength(0);
+    expect(await outbox()).toHaveLength(0);
+  });
+  it("answers the panel without sending anything", async () => {
+    await say(PRIYA, "x");
+    const panel = { groupId: group.id, memberId: null, level: "expert" as const, length: "short" as const };
+    const a = await summarise(wdeps(), { ...panel, type: "summarise", to: 1, range: { kind: "count", count: 5 } }, "a");
+    const b = await explainTerm(wdeps(), { ...panel, type: "explain", term: "ROI" }, "b");
+    const rows = await env.db.select().from(summaries).orderBy(summaries.id);
+    expect(rows.map((r) => [r.kind, r.memberId, r.level])).toEqual([["summary", null, "expert"], ["explain", null, "expert"]]);
+    expect([a, b]).toEqual(rows.map((r) => ({ answerId: r.id })));
+    expect(await summarise(wdeps(), { ...panel, type: "summarise", to: 1, range: { kind: "count", count: 0 } }, "c")).toMatchObject({ message: expect.stringContaining("caught up") });
+    expect(await outbox()).toHaveLength(0);
+    expect(await env.db.select().from(pages)).toHaveLength(0);
+  });
+  it("keeps the daily recap in the panel, once", async () => {
+    for (const delivery of ["dm", "group"]) {
+      await env.db.delete(recaps); await env.db.delete(summaries);
+      await env.db.update(groups).set({ settings: { recapDelivery: delivery, recapFormat: "link" } }).where(eq(groups.id, group.id));
+      await say(RAVI, "hi");
+      await setSubscribed(env.db, (await findMember(env.db, { lid: RAVI.participant }))!.id, [group.id], true);
+      for (let i = 0; i < 2; i++) await recap(wdeps(), { type: "recap", groupId: group.id, day: "2026-12-08" });
+      expect(await env.db.select().from(summaries)).toMatchObject([{ kind: "recap", memberId: null }]);
+    }
+    expect(await outbox()).toHaveLength(0);
+    expect(await env.db.select().from(pages)).toHaveLength(0);
+  });
+});
+
 describe("safety", () => {
+  it("deletes everything but logins, the WhatsApp account and the mode", async () => {
+    await say(RAVI, "private");
+    await (await postgresAuth(env.db)).saveCreds();
+    await setState(env.db, "private", true);
+    await env.db.insert(adminUsers).values({ email: "keep@x.com" });
+    await env.queues.tasks.add("tick", { type: "tick" });
+    await env.queues.tasks.add("recap", { type: "recap", groupId: group.id, day: "2026-12-08" });
+    await env.queues.send("x@s.whatsapp.net", "secret", { delay: 60_000 });
+    await env.queues.clear();
+    await eraseEverything(env.db);
+    for (const t of [groups, members, messages, usage]) expect(await env.db.select().from(t)).toHaveLength(0);
+    expect(await env.db.select().from(adminUsers)).toHaveLength(1);
+    expect((await postgresAuth(env.db)).state.creds.noiseKey).toBeDefined();
+    expect(await env.db.select().from(botState)).toHaveLength(1);
+    expect((await tasks()).map((t) => t.data.type)).toEqual(["tick"]);
+    expect(await outbox()).toHaveLength(0);
+    expect((await upsertGroup(env.db, GROUP, "Founders")).id).toBeGreaterThan(group.id); // ids aren't reused
+  });
   it("erases a person and anything that may quote them", async () => {
     await say(RAVI, "private"); await say(PRIYA, "other");
     await env.db.insert(blocks).values({ groupId: group.id, startSeq: 1, endSeq: 50, summary: "Ravi said private" });

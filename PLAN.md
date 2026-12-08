@@ -2,7 +2,12 @@
 
 A bot that sits in a WhatsApp group, stores every message, and explains what you missed in plain language, tuned to each reader's level. It replies privately by DM so the group stays clean.
 
-Status: **built (v5)** and running locally with a real group. Not deployed yet. Starting with one group (the founders group, ~70 members), but built multi-group from day one.
+Status: **built (v6)** and deployed. Starting with one group (the founders group, ~70 members), but built multi-group from day one.
+
+Changes in v6:
+- **Only me mode**, one switch for the whole app (`bot_state` key `private`), for linking a personal number. The bot checks it in the database before every send, so nothing leaves the account while it's on.
+- **Summaries in the panel**: `POST /v1/ask` queues the same jobs members use, with `memberId: null`. The answer is saved and never sent.
+- **Unlink and delete all data** are in Settings. Ids aren't restarted after a delete, so a job still running can't touch new rows.
 
 Changes in v5:
 - **Admins can read every answer** (summaries, explanations and recaps) on the Answers screen, which replaces Summaries. `/about` now says so.

@@ -11,7 +11,7 @@ type Data = { blocks: { id: number; group: string; startSeq: number; endSeq: num
 const KIND = { summary: "Summary", explain: "Explanation", recap: "Recap" };
 
 function title(a: Answer) {
-  const who = <b className="font-medium">{a.reader ?? "Someone"}</b>;
+  const who = <b className="font-medium">{a.reader ?? "An admin"}</b>;
   if (a.kind === "explain") return <>{who} asked about <b className="font-medium">{a.term}</b></>;
   if (a.kind === "recap") return a.reader ? <>Test recap for {who}</> : <>Recap of <b className="font-medium">{a.group}</b></>;
   return <>{who} asked for a summary</>;

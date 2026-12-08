@@ -1,13 +1,18 @@
 import { Queue, type ConnectionOptions, type JobsOptions } from "bullmq";
+import type { LEVELS } from "./settings.ts";
 import { splitMessage } from "./text.ts";
 
 export const QUEUES = { enrich: "wa-enrich", tasks: "wa-tasks", outbox: "wa-outbox" } as const;
 
 export type SummariseRange = { kind: "reply"; waId?: string } | { kind: "count"; count: number } | { kind: "hours"; hours: number };
+/** Who asked: a member, answered on WhatsApp, or (null) an admin, answered only in the panel. */
+type Asker = { memberId: number } | { memberId: null; level: (typeof LEVELS)[number]; length: "short" | "normal" | "detailed" };
 export type EnrichJob = { messageId: number };
 /** `to` is the last message to include: the one before the command. */
-export type SummariseJob = { type: "summarise"; groupId: number; memberId: number; to: number; range: SummariseRange; /** asked in the group, not by DM */ inGroup?: boolean };
-export type ExplainJob = { type: "explain"; groupId: number; memberId: number; term: string };
+export type SummariseJob = Asker & { type: "summarise"; groupId: number; to: number; range: SummariseRange; /** asked in the group, not by DM */ inGroup?: boolean };
+export type ExplainJob = Asker & { type: "explain"; groupId: number; term: string };
+/** What an admin sees when a question asked in the panel is done: a saved answer, or a reason there isn't one. */
+export type AskResult = { answerId: number } | { message: string };
 /** `testMemberId` sends the recap to that person only. `runId` marks an extra one an admin asked for. */
 export type RecapJob = { type: "recap"; groupId: number; day: string; testMemberId?: number; runId?: string };
 export type TaskJob = SummariseJob | ExplainJob | RecapJob | { type: "tick" };
@@ -38,6 +43,14 @@ export function createQueues(url: string, prefix = "bull") {
       for (const [i, part] of splitMessage(text).entries()) {
         await outbox.add("send", { jid, text: part, ...(o.mentions ? { mentions: o.mentions } : {}) }, { ...(o.key ? { jobId: `${o.key}-${i}` } : {}), delay: o.delay ? o.delay + i * 3000 : 0 });
       }
+    },
+    /** Drops messages not sent yet. */
+    clearOutbox: () => outbox.drain(true),
+    /** Removes every job, and the chat text in them, except the worker's clock. */
+    async clear() {
+      await Promise.all([enrich.drain(true), outbox.drain(true)]);
+      for (const j of await tasks.getJobs(["waiting", "delayed", "prioritized"])) if (j && j.name !== "tick") await j.remove().catch(() => {});
+      for (const q of [enrich, tasks, outbox]) for (const state of ["completed", "failed"] as const) await q.clean(0, 0, state);
     },
     async close() { await Promise.all([enrich.close(), tasks.close(), outbox.close()]); },
   };

@@ -6,7 +6,8 @@ A bot that saves a WhatsApp group's messages and sends each person a summary of 
 - **Explains terms** at each person's level (beginner, intermediate or expert)
 - **Daily recap**, at a time and on days the admin picks
 - **Understands** voice notes, images, documents and links (videos are off by default)
-- **Admin panel** for groups, messages, answers, members, costs and settings
+- **Only me mode**: use your own number and read summaries in the panel, with nothing sent on WhatsApp
+- **Admin panel** for summaries, groups, messages, answers, members, costs and settings
 
 ## Set it up locally
 
@@ -55,6 +56,15 @@ The `/` commands also work in a DM to the bot.
 ## Turn on the daily recap
 
 It's off by default. In the panel, open a group and find **Daily recap**. Set the time (9 PM Kathmandu time unless changed), the days, how many hours it covers, and whether it goes to subscribers by DM or to the group.
+
+## Use it just for yourself
+
+1. In the panel, open **Settings** and turn on **Only me**. Do this before linking your number, or the bot will answer people as you.
+2. Already linked another number? Click **Remove WhatsApp account**.
+3. Scan the QR code on Overview with your own phone, then approve the groups you want on the Groups page.
+4. Use the **Summarise** screen. Daily recaps appear in **Answers**.
+
+In this mode commands do nothing on WhatsApp, and private chats aren't saved. WhatsApp can still ban numbers linked to unofficial apps. **Delete all data** in Settings clears everything except admin logins and the linked account.
 
 ## Working on the code
 

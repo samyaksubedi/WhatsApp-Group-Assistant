@@ -6,6 +6,7 @@ import { api, money, useAction, useApi, when } from "@/lib/api";
 import { useOwner } from "@/lib/me";
 
 type Overview = {
+  private: boolean;
   bot: { connection: "open" | "qr" | "connecting" | "closed" | "banned" | "offline"; phone?: string; lastError?: string; since: string }; qr: string | null;
   messagesToday: number; summariesToday: number; costToday: number; costMonth: number; pendingJobs: number; failedJobs: number; days: { day: string; messages: number; cost: number }[];
 };
@@ -20,14 +21,15 @@ export default function OverviewPage() {
   return <Page title="Overview">
     {error && <Note note={{ ok: false, text: error }} />}
     <Card>
-      <div className="flex flex-wrap items-center gap-3"><span className="font-medium">Bot</span><Badge tone={tone}>{label}</Badge>
+      <div className="flex flex-wrap items-center gap-3"><span className="font-medium">WhatsApp</span><Badge tone={tone}>{label}</Badge><Badge>{o.private ? "Only me" : "Answers the group"}</Badge>
         <span className="text-sm text-soft">{o.bot.phone ? `+${o.bot.phone}, ` : ""}since {when(o.bot.since)}</span>
         {owner && ["closed", "banned"].includes(o.bot.connection) && <Button disabled={busy} onClick={() => void run(() => api("/bot/reconnect", "POST"), "Reconnecting, give it a few seconds")}>Reconnect</Button>}
       </div>
       {o.bot.connection !== "open" && o.bot.lastError && <p className="mt-2 text-sm text-soft">{o.bot.lastError}</p>}
       <Note note={note} />
-      {o.qr && <div className="mt-5 flex flex-wrap items-center gap-6"><img src={o.qr} alt="QR code to link the bot's WhatsApp" width={240} height={240} className="rounded-lg border border-line" />
-        <ol className="list-decimal space-y-2 pl-5 text-sm"><li>Open WhatsApp on the <b>spare SIM&apos;s</b> phone</li><li>Settings, Linked devices, Link a device</li><li>Scan this code</li></ol></div>}
+      {o.qr && <div className="mt-5 flex flex-wrap items-center gap-6"><img src={o.qr} alt="QR code to link a WhatsApp account" width={240} height={240} className="rounded-lg border border-line" />
+        <ol className="list-decimal space-y-2 pl-5 text-sm"><li>Open WhatsApp on the phone to link</li><li>Settings, Linked devices, Link a device</li><li>Scan this code</li></ol></div>}
+      {o.qr && !o.private && <p className="mt-4 rounded-lg bg-amber-soft px-3 py-2 text-sm text-amber-ink">Linking your own number? Turn on <Link href="/settings" className="underline">Only me</Link> first, or the bot will answer people as you.</p>}
     </Card>
     <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
       {([["Messages today", o.messagesToday], ["Answers today", o.summariesToday], ["Cost today", money(o.costToday)], ["Cost this month", money(o.costMonth)]] as const).map(([k, v]) =>
