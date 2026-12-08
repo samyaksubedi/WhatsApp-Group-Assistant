@@ -42,6 +42,7 @@ export const members = pgTable("members", {
   pn: text().unique(),
   pushName: text("push_name"),
   verifiedName: text("verified_name"),
+  username: text(), // WhatsApp @username, without the @
   customName: text("custom_name"),
   level: text().$type<Level>(), // null: the group's default
   summaryLength: text("summary_length").$type<SummaryLength>().notNull().default("normal"),

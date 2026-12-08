@@ -33,6 +33,9 @@ async function identityOf(d: IngestDeps, a?: string | null, b?: string | null): 
   return who;
 }
 
+/** A WhatsApp username, if it looks like one. */
+export const usernameOf = (raw?: string | null) => raw?.match(/^@?([\w.]{1,40})$/)?.[1] ?? null;
+
 /** Mentions arrive as "@<digits>"; store the person's name instead. */
 async function nameMentions(d: IngestDeps, text: string, mentions: string[], solo: boolean): Promise<string> {
   let out = text;
@@ -70,7 +73,7 @@ async function inGroup(d: IngestDeps, msg: WAMessage, chat: string, content: Ext
   const me = d.me();
   const who = msg.key.fromMe ? me as Identity : await identityOf(d, msg.key.participant, msg.key.participantAlt);
   if (!who.lid && !who.pn) return;
-  const member = await resolveMember(d.db, { ...who, pushName: msg.pushName ? cleanName(msg.pushName) : null, verifiedName: msg.verifiedBizName ? cleanName(msg.verifiedBizName) : null });
+  const member = await resolveMember(d.db, { ...who, pushName: msg.pushName ? cleanName(msg.pushName) : null, verifiedName: msg.verifiedBizName ? cleanName(msg.verifiedBizName) : null, username: msg.key.fromMe ? null : usernameOf(msg.key.participantUsername) });
 
   const mentioned = content.mentions.map((j) => jidNormalizedUser(j)).some((j) => j === me.pn || j === me.lid);
   const command = content.type === "text" && !solo ? parseCommand(content.text, { mentioned, isReply: Boolean(content.replyTo), dm: false }) : null;

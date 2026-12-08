@@ -6,7 +6,7 @@ import makeWASocket, { DisconnectReason, fetchLatestWaWebVersion, isLidUser, jid
 import { cleanName, createLogger, createMailer, createQueues, loadConfig, QUEUES, redisConnection, type OutboxJob } from "@wa/core";
 import { acquireBotLock, adminUsers, createDb, findMember, groupByJid, isPrivate, resolveMember, setMembership, setState, syncMembership, takeState, upsertGroup, waitForMigrations, type BotStatus, type Identity } from "@wa/db";
 import { clearAuth, postgresAuth } from "./auth-store.ts";
-import { handleMessage, handleUpdate, type IngestDeps } from "./ingest.ts";
+import { handleMessage, handleUpdate, usernameOf, type IngestDeps } from "./ingest.ts";
 
 const cfg = loadConfig();
 const log = createLogger("bot", cfg.LOG_LEVEL);
@@ -75,7 +75,7 @@ async function syncGroup(meta: GroupMetadata) {
   const ids: number[] = [];
   for (const p of meta.participants) {
     const who = idsOf(p);
-    if (!isMe(who)) ids.push((await resolveMember(db, { ...who, pushName: p.notify ? cleanName(p.notify) : null })).id);
+    if (!isMe(who)) ids.push((await resolveMember(db, { ...who, pushName: p.notify ? cleanName(p.notify) : null, username: usernameOf(p.username) })).id);
   }
   if (ids.length) await syncMembership(db, group.id, ids);
 }
@@ -111,7 +111,7 @@ async function connect() {
     for (const p of u.participants) {
       const who = idsOf(p);
       if (isMe(who)) continue;
-      if (u.action === "add") await setMembership(db, group.id, (await resolveMember(db, who)).id, true);
+      if (u.action === "add") await setMembership(db, group.id, (await resolveMember(db, { ...who, username: usernameOf(p.username) })).id, true);
       if (u.action === "remove") { const m = await findMember(db, who); if (m) await setMembership(db, group.id, m.id, false); }
     }
   }));

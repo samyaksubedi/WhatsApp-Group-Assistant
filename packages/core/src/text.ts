@@ -4,13 +4,14 @@ export const cleanText = (s: string) => s.replace(/\t/g, " ").replace(/[\u0000-\
 /** Names are chosen by strangers and end up in prompts: one short line, no brackets. */
 export const cleanName = (s: string) => cleanText(s).replace(/[\n[\]<>{}#:*_~`]/g, " ").replace(/\s+/g, " ").trim().slice(0, 40);
 
-export type NamedMember = { id: number; lid: string | null; pn: string | null; pushName: string | null; verifiedName: string | null; customName: string | null };
+export type NamedMember = { id: number; lid: string | null; pn: string | null; pushName: string | null; verifiedName: string | null; customName: string | null; username?: string | null };
 
-export function nameOf(m: NamedMember): { name: string; source: "custom" | "profile" | "business" | "alias" } {
+export function nameOf(m: NamedMember): { name: string; source: "custom" | "profile" | "business" | "username" | "alias" } {
   for (const [raw, source] of [[m.customName, "custom"], [m.pushName, "profile"], [m.verifiedName, "business"]] as const) {
     const name = raw ? cleanName(raw) : "";
     if (name) return { name, source };
   }
+  if (m.username) return { name: `@${m.username}`, source: "username" };
   const digits = m.pn?.split("@")[0];
   return { name: digits ? `Member ••${digits.slice(-4)}` : `Member ${m.id}`, source: "alias" };
 }

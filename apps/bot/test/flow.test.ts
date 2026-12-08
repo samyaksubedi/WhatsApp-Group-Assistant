@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { proto, BufferJSON, type WAMessage } from "baileys";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { TaskJob } from "@wa/core";
+import { nameOf, type TaskJob } from "@wa/core";
 import { acquireBotLock, adminUsers, blocks, botState, eraseEverything, eraseMember, findMember, groups, members, memberTermsSeen, messages, pages, publicPage, recaps, saveMessage, setMembership, setState, setSubscribed, summaries, upsertGroup, usage, type Group } from "@wa/db";
 import { DB_URL, fakeLlm, fresh, log } from "../../../test/helpers.ts";
 import { enrich } from "../../worker/src/enrich.ts";
@@ -376,6 +376,16 @@ describe("only me mode", () => {
     }
     expect(await outbox()).toHaveLength(0);
     expect(await env.db.select().from(pages)).toHaveLength(0);
+  });
+});
+
+describe("usernames", () => {
+  it("stand in for a missing name, and stay when a later message has none", async () => {
+    await handleMessage(d, { key: { remoteJid: GROUP, participant: "777@lid", participantUsername: "ravi_k", id: "U1", fromMe: false }, message: { conversation: "hi" }, messageTimestamp: now() } as WAMessage);
+    await handleMessage(d, { key: { remoteJid: GROUP, participant: "777@lid", id: "U2", fromMe: false }, message: { conversation: "yo" }, messageTimestamp: now() } as WAMessage);
+    const m = (await findMember(env.db, { lid: "777@lid" }))!;
+    expect([m.username, nameOf(m).name]).toEqual(["ravi_k", "@ravi_k"]);
+    expect(nameOf({ ...m, pushName: "Ravi" }).name).toBe("Ravi");
   });
 });
 

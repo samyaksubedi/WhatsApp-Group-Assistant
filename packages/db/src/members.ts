@@ -3,7 +3,7 @@ import type { Db, Tx } from "./client.ts";
 import { groupMembers, groups, memberNameHistory, members, memberTermsSeen, messages, pages, summaries } from "./schema.ts";
 
 export type Member = typeof members.$inferSelect;
-export type Identity = { lid?: string | null; pn?: string | null; pushName?: string | null; verifiedName?: string | null };
+export type Identity = { lid?: string | null; pn?: string | null; pushName?: string | null; verifiedName?: string | null; username?: string | null };
 
 /** Finds or creates the person behind a WhatsApp identity, merging two rows once WhatsApp links a LID to a phone. */
 export async function resolveMember(db: Db, who: Identity): Promise<Member> {
@@ -39,6 +39,7 @@ async function resolveOnce(db: Db, who: Identity): Promise<Member> {
       pn: who.pn ?? row.pn ?? other?.pn ?? null,
       pushName,
       verifiedName: who.verifiedName || row.verifiedName || other?.verifiedName || null,
+      username: who.username || row.username || other?.username || null,
       customName: row.customName ?? other?.customName ?? null,
       level: row.level ?? other?.level ?? null,
       lastSeen: new Date(),

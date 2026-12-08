@@ -189,9 +189,9 @@ export async function adminRoutes(app: FastifyInstance, d: ApiDeps) {
     const { groupId, q } = page.parse(req.query);
     const rows = await db.select({ m: members, subscribed: groupMembers.subscribed, active: groupMembers.active, group: groups.name })
       .from(groupMembers).innerJoin(members, eq(members.id, groupMembers.memberId)).innerJoin(groups, eq(groups.id, groupMembers.groupId))
-      .where(and(groupId ? eq(groups.id, groupId) : undefined, q ? or(ilike(members.customName, like(q)), ilike(members.pushName, like(q)), ilike(members.pn, like(q))) : undefined))
+      .where(and(groupId ? eq(groups.id, groupId) : undefined, q ? or(ilike(members.customName, like(q)), ilike(members.pushName, like(q)), ilike(members.username, like(q)), ilike(members.pn, like(q))) : undefined))
       .orderBy(sql`${groupMembers.lastSpoke} desc nulls last`).limit(500);
-    return rows.map(({ m, ...r }) => ({ id: m.id, ...nameOf(m), customName: m.customName, pn: m.pn, lid: m.lid, level: m.level, lastSeen: m.lastSeen, ...r }));
+    return rows.map(({ m, ...r }) => ({ id: m.id, ...nameOf(m), customName: m.customName, username: m.username, pn: m.pn, lid: m.lid, level: m.level, lastSeen: m.lastSeen, ...r }));
   });
   app.get("/members/:id/names", async (req) => db.select({ name: memberNameHistory.name, seenAt: memberNameHistory.seenAt }).from(memberNameHistory)
     .where(eq(memberNameHistory.memberId, idParam(req))).orderBy(desc(memberNameHistory.id)).limit(50));
