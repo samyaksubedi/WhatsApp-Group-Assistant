@@ -1,0 +1,26 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_USER: wa, POSTGRES_PASSWORD: wa, POSTGRES_DB: wa }
+        ports: ["5440:5432"]
+        options: --health-cmd "pg_isready -U wa -d wa" --health-interval 3s --health-retries 20
+      redis:
+        image: redis:8-alpine
+        ports: ["6390:6379"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .node-version, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build

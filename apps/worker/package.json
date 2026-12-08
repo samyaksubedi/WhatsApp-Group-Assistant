@@ -1,0 +1,8 @@
+{
+  "name": "@wa/worker", "version": "0.0.0", "private": true, "type": "module",
+  "scripts": { "dev": "node src/index.ts", "start": "node src/index.ts" },
+  "dependencies": {
+    "@wa/core": "workspace:*", "@wa/db": "workspace:*", "baileys": "7.1.1", "bullmq": "^6.7.13",
+    "drizzle-orm": "^0.45.4", "ioredis": "^6.1.1", "mammoth": "^1.9.0", "unpdf": "^1.0.0"
+  }
+}

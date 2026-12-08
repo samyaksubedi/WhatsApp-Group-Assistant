@@ -1,0 +1,19 @@
+# Coolify resource wa-worker: Docker Compose build pack, base directory /, this file, no domain.
+services:
+  wa-worker:
+    build: { context: ., target: worker }
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 15s
+    mem_limit: 768m
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?}
+      REDIS_URL: ${REDIS_URL:?}
+      APP_URL: ${APP_URL:?}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-6-luna}
+      OPENAI_TRANSCRIBE_MODEL: ${OPENAI_TRANSCRIBE_MODEL:-gpt-transcribe}
+      PRICE_INPUT: ${PRICE_INPUT:-0.10}
+      PRICE_OUTPUT: ${PRICE_OUTPUT:-0.50}
+      PRICE_AUDIO_MINUTE: ${PRICE_AUDIO_MINUTE:-0.0045}

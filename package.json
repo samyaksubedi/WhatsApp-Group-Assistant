@@ -1,0 +1,34 @@
+{
+  "name": "wa-assistant",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.12.4",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel --stream dev",
+    "dev:api": "pnpm --filter @wa/api dev",
+    "dev:bot": "pnpm --filter @wa/bot dev",
+    "dev:worker": "pnpm --filter @wa/worker dev",
+    "dev:admin": "pnpm --filter @wa/admin dev",
+    "db:up": "docker compose -f infra/docker-compose.dev.yml up -d --wait",
+    "db:down": "docker compose -f infra/docker-compose.dev.yml down",
+    "db:generate": "pnpm --filter @wa/db generate",
+    "admin:create": "node apps/api/src/cli/create-admin.ts",
+    "admin:reset": "node apps/api/src/cli/reset-admin-password.ts",
+    "typecheck": "tsc --noEmit && pnpm --filter @wa/admin typecheck",
+    "test": "vitest run",
+    "build": "pnpm --filter @wa/admin build",
+    "check": "pnpm typecheck && pnpm test && pnpm build"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2",
+    "@wa/core": "workspace:*",
+    "@wa/db": "workspace:*",
+    "pg": "^8.16.0",
+    "@types/pg": "^8.15.0"
+  }
+}

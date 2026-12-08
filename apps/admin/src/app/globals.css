@@ -1,0 +1,35 @@
+@import "tailwindcss";
+@theme {
+  --color-accent: #0f766e; --color-accent-soft: #e3f3f0; --color-on-accent: #ffffff;
+  --color-ink: #1c1f23; --color-soft: #5f6770; --color-line: #e4e7ea;
+  --color-page: #f7f8f9; --color-card: #ffffff; --color-hover: #f2f4f5;
+  --color-green-soft: #e7f6ec; --color-green-ink: #166534;
+  --color-amber-soft: #fef5e0; --color-amber-ink: #854d0e;
+  --color-red-soft: #fdecec; --color-red-ink: #b42318; --color-red-line: #f5c6c2;
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-accent: #4fc1b2; --color-accent-soft: #17322f; --color-on-accent: #07211d;
+    --color-ink: #e6e8ea; --color-soft: #9ea6ae; --color-line: #2c3136;
+    --color-page: #111416; --color-card: #191d20; --color-hover: #23282c;
+    --color-green-soft: #14301f; --color-green-ink: #86dba5;
+    --color-amber-soft: #352910; --color-amber-ink: #f0c46a;
+    --color-red-soft: #3a1a18; --color-red-ink: #f5a097; --color-red-line: #5c2b27;
+  }
+}
+:root { color-scheme: light dark; }
+body { background: var(--color-page); color: var(--color-ink); font-size: 15px; line-height: 1.5; }
+button, a, summary, select { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+/* iPhones zoom in on smaller inputs. */
+@media (max-width: 767px) { input, select, textarea { font-size: 16px !important; } }
+.rich { overflow-wrap: anywhere; }
+.rich > * + * { margin-top: 0.6rem; }
+.rich h2, .rich h3, .rich h4 { font-weight: 600; }
+.rich ul { list-style: disc; } .rich ol { list-style: decimal; }
+.rich ul, .rich ol { padding-inline-start: 1.25rem; }
+.rich li + li { margin-top: 0.25rem; }
+.rich a { color: var(--color-accent); text-decoration: underline; }
+.rich th, .rich td { text-align: start; padding: 0.3rem 0.8rem 0.3rem 0; border-bottom: 1px solid var(--color-line); }
+.rich table { display: block; overflow-x: auto; }

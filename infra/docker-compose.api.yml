@@ -1,0 +1,21 @@
+# Coolify resource wa-api: Docker Compose build pack, base directory /, this file.
+# Domain of wa-api: https://api-wa.samyaklabs.com:4000. Coolify runs Compose from the repo root;
+# by hand: docker compose --project-directory . -f infra/docker-compose.api.yml up
+services:
+  wa-api:
+    build: { context: ., target: api }
+    restart: unless-stopped
+    init: true
+    mem_limit: 384m
+    expose: ["4000"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?}
+      REDIS_URL: ${REDIS_URL:?}
+      APP_URL: ${APP_URL:?}
+      PORT: "4000"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}

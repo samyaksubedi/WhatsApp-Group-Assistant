@@ -1,0 +1,15 @@
+node_modules
+.next
+dist
+*.log
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+coverage
+.vercel
+.DS_Store
+Thumbs.db
+*.pem
+*.dump
+.claude/settings.local.json

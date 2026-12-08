@@ -1,0 +1,21 @@
+# Local Postgres, Redis and a fake mailbox (http://localhost:8035). Start: pnpm db:up
+name: wa-assistant
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: wa, POSTGRES_PASSWORD: wa, POSTGRES_DB: wa }
+    ports: ["127.0.0.1:5440:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U wa -d wa"], interval: 3s, retries: 20 }
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    ports: ["127.0.0.1:6390:6379"]
+    volumes: ["redisdata:/data"]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 3s, retries: 20 }
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports: ["127.0.0.1:1035:1025", "127.0.0.1:8035:8025"]
+volumes:
+  pgdata:
+  redisdata:
