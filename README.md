@@ -27,7 +27,7 @@ Then:
 
 1. Log in at http://localhost:3100.
 2. Scan the QR code with the spare phone: WhatsApp > Linked devices > Link a device.
-3. Add the spare number to a small test group, and click **Approve** on the Groups page. Only messages sent after this are saved.
+3. Add the spare number to a small test group, and click **Link** next to it on the Groups page. Only messages sent after this are saved.
 4. Send a few messages, then `/summarise 50`.
 
 Good to know:
@@ -61,7 +61,7 @@ It's off by default. In the panel, open a group and find **Daily recap**. Set th
 
 1. In the panel, open **Settings** and turn on **Only me**. Do this before linking your number, or the bot will answer people as you.
 2. Already linked another number? Click **Remove WhatsApp account**.
-3. Scan the QR code on Overview with your own phone, then approve the groups you want on the Groups page.
+3. Scan the QR code on Overview with your own phone, then link the groups you want on the Groups page.
 4. Use the **Summarise** screen. Daily recaps appear in **Answers**.
 
 In this mode commands do nothing on WhatsApp, and private chats aren't saved. WhatsApp can still ban numbers linked to unofficial apps. **Delete all data** in Settings clears everything except admin logins and the linked account.

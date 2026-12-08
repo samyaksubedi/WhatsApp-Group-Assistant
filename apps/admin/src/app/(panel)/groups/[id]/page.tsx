@@ -37,8 +37,8 @@ export default function GroupPage() {
   const dirty = JSON.stringify(s) !== JSON.stringify(g.settings);
   const on = g.status === "active";
   const grid = "grid gap-4 sm:grid-cols-2 lg:grid-cols-3";
-  return <Page title={g.name} action={owner && <Button kind={on ? "plain" : "main"} disabled={save.busy} onClick={() => void save.run(() => api(`/groups/${id}`, "PATCH", { status: on ? "paused" : "active" }), on ? "Turned off" : "Turned on").then(reload)}>{on ? "Turn off" : g.status === "pending" ? "Approve" : "Turn on"}</Button>}>
-    <p className="text-sm text-soft">{on ? solo ? "Saving messages. Only-me mode is on, so nothing is sent to this group." : "The bot is saving messages and answering here." : "The bot ignores this group."}</p>
+  return <Page title={g.name} action={owner && <Button kind={on ? "plain" : "main"} disabled={save.busy} onClick={() => void save.run(() => api(`/groups/${id}`, "PATCH", { status: on ? "paused" : "active" }), on ? "Unlinked" : "Linked").then(reload)}>{on ? "Unlink" : "Link"}</Button>}>
+    <p className="text-sm text-soft">{on ? solo ? "Saving messages. Only-me mode is on, so nothing is sent to this group." : "The bot is saving messages and answering here." : "Not linked, so nothing new is saved from this group."}</p>
     <fieldset disabled={!owner} className="space-y-6">
       <Card title="Summaries"><div className={grid}>
         <Field label="Summary language" hint="Or Auto, to follow the chat"><Input list="languages" value={String(s.language)} onChange={(e) => set("language", e.target.value)} /><datalist id="languages">{["Auto", "English", "Nepali", "Hindi"].map((l) => <option key={l} value={l} />)}</datalist></Field>

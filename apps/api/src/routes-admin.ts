@@ -171,7 +171,7 @@ export async function adminRoutes(app: FastifyInstance, d: ApiDeps) {
 
   app.post("/groups/:id/send-recap", async (req) => {
     const g = await loadGroup(idParam(req));
-    if (g.status !== "active") throw new HttpError(400, "Turn the group on first");
+    if (g.status !== "active") throw new HttpError(400, "Link the group first");
     const s = readSettings(g.settings);
     if (s.recapDelivery === "dm" && !(await isPrivate(db))) {
       const [r] = await db.select({ n: count() }).from(groupMembers).where(and(eq(groupMembers.groupId, g.id), eq(groupMembers.active, true), eq(groupMembers.subscribed, true)));

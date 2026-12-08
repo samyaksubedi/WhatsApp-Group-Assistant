@@ -37,7 +37,7 @@ export default function Ask() {
   const groups = all.filter((g) => g.status !== "pending");
   const group = groups.find((g) => String(g.id) === picked) ?? groups[0];
   if (!owner) return <Page title="Summarise"><Card><Empty>Only owners can ask for summaries.</Empty></Card></Page>;
-  if (!group) return <Page title="Summarise"><Card><Empty>No groups yet. <Link href="/groups" className="text-accent hover:underline">Approve one</Link> and its new messages can be summarised here.</Empty></Card></Page>;
+  if (!group) return <Page title="Summarise"><Card><Empty>No groups yet. <Link href="/groups" className="text-accent hover:underline">Link one</Link> and its new messages can be summarised here.</Empty></Card></Page>;
 
   async function ask(type: "summarise" | "explain", title: string, body: object) {
     setBusy(type); setResult(null);

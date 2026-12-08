@@ -2,6 +2,10 @@
 
 Newest first. Add an entry with every push.
 
+## 2026-12-09
+
+- **Groups screen**: linked and not linked groups are listed separately, with Link and Unlink buttons (these replace Approve, Turn on and Turn off)
+
 ## 2026-12-08
 
 **Only me**

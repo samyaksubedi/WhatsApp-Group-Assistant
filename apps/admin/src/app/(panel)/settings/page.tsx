@@ -13,11 +13,11 @@ function Account() {
   const [typed, setTyped] = useState("");
   if (!mode.data) return <Loading error={mode.error} />;
   return <>
-    <Card title="Only me" hint="For when you link your own number. Messages from approved groups are saved, and you read summaries here. Nobody can use the bot on WhatsApp, and it never sends anything.">
+    <Card title="Only me" hint="For when you link your own number. Messages from linked groups are saved, and you read summaries here. Nobody can use the bot on WhatsApp, and it never sends anything.">
       <Toggle label="Only me" checked={mode.data.private} onChange={(v) => { if (!set.busy) void set.run(() => api("/mode", "PATCH", { private: v }), v ? "On. Nothing will be sent on WhatsApp." : "Off. The bot answers people on WhatsApp again.").then(mode.reload); }} /><Note note={set.note} /></Card>
     <Card title="WhatsApp account" hint="Unlinks the current number and shows a new QR code on Overview. Saved messages and summaries stay.">
       <Confirm label="Remove WhatsApp account" sure="You'll need to scan a QR code again." disabled={unlink.busy} onYes={() => void unlink.run(() => api("/bot/unlink", "POST"), "Unlinking. The QR code appears on Overview in about 20 seconds.")} /><Note note={unlink.note} /></Card>
-    <Card title="Delete all data" hint="Deletes every group, message, member, summary, link, cost and log entry for good. Admin logins and the linked WhatsApp account stay. Groups have to be approved again.">
+    <Card title="Delete all data" hint="Deletes every group, message, member, summary, link, cost and log entry for good. Admin logins and the linked WhatsApp account stay. Groups have to be linked again.">
       <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); void wipe.run(() => api("/data/delete", "POST", { confirm: typed }), "Everything was deleted").then((ok) => { if (ok) setTyped(""); }); }}>
         <div className="w-52"><Field label="Type DELETE to confirm"><Input value={typed} autoComplete="off" onChange={(e) => setTyped(e.target.value)} /></Field></div><Button type="submit" kind="danger" disabled={typed !== "DELETE" || wipe.busy}>Delete all data</Button></form><Note note={wipe.note} /></Card></>;
 }

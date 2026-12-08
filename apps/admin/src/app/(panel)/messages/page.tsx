@@ -50,7 +50,7 @@ export default function Messages() {
       <Chips label="Type" value={type} onChange={setType} options={[{ value: "", label: "All", ...(total !== undefined && { count: total }) }, ...shown.map((t) => ({ value: t.type, label: TYPES[t.type]![0], count: t.n }))]} />
     </div>
     <Note note={note} />{rows && error && <Note note={{ ok: false, text: error }} />}
-    {!rows ? <Loading error={error} /> : !rows.length ? <Card><Empty>{q || type ? "Nothing matches." : "No messages yet. They appear here once a group is approved."}</Empty></Card> : <Card><ul>{rows.map((m, i) => {
+    {!rows ? <Loading error={error} /> : !rows.length ? <Card><Empty>{q || type ? "Nothing matches." : "No messages yet. They appear here once a group is linked."}</Empty></Card> : <Card><ul>{rows.map((m, i) => {
       const prev = rows[i - 1];
       const head = !prev || heading(prev) !== heading(m);
       return <li key={m.id} className={i ? "border-t border-line" : ""}>

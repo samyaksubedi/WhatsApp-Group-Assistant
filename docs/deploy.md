@@ -41,7 +41,7 @@ Import the repo: framework Next.js, root directory `apps/admin`, Node 24. Enviro
 ## First run
 
 1. Log in at `https://wa.samyaklabs.com` and scan the QR code with the **spare SIM's** phone.
-2. Add that number to the group, then approve the group on the Groups page.
+2. Add that number to the group, then link the group on the Groups page.
 
 ## Before moving from local to the server
 
