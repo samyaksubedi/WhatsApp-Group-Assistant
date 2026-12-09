@@ -1,18 +1,22 @@
-.article-page {
-  --bg: #ffffff; --ink: #1c1f23; --soft: #5d656e; --line: #e4e7ea; --accent: #0f766e; --tint: #f1f8f6;
-  color-scheme: light dark;
-  min-height: 100dvh; background: var(--bg); color: var(--ink);
+/* A summary as a page to read: the public link, and the same look inside the panel. */
+.article-page, .article-card {
+  --bg: #ffffff; --ink: #111111; --soft: #666666; --line: #e5e5e5; --accent: #111111; --tint: #f4f4f4;
+  color-scheme: light dark; color: var(--ink);
   font-size: 1.0625rem; line-height: 1.65; overflow-wrap: anywhere; -webkit-text-size-adjust: 100%;
 }
 @media (prefers-color-scheme: dark) {
-  .article-page { --bg: #131618; --ink: #e6e8ea; --soft: #a0a8b0; --line: #2b3035; --accent: #5eccbd; --tint: #182422; }
+  .article-page, .article-card { --bg: #111111; --ink: #ededed; --soft: #a3a3a3; --line: #2e2e2e; --accent: #f2f2f2; --tint: #1e1e1e; }
 }
+.article-page { min-height: 100dvh; background: var(--bg); }
+.article-card { background: var(--bg); border: 1px solid var(--line); border-radius: 0.9rem; padding: 1.5rem 1.25rem 0.5rem; }
+@media (min-width: 640px) { .article-card { padding: 2rem 2.25rem 0.75rem; } }
+.article-card > .article { padding-bottom: 1rem; }
 .article-wrap {
   max-width: 40rem; margin: 0 auto;
   padding: max(1.75rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right)) max(2.5rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
 }
-.article-wrap header { padding-bottom: 1.25rem; border-bottom: 1px solid var(--line); }
-.article-wrap h1 { font-size: 1.75rem; line-height: 1.2; font-weight: 700; margin: 0.15rem 0 0.6rem; text-wrap: balance; }
+.article-head { padding-bottom: 1.25rem; border-bottom: 1px solid var(--line); }
+.article-title { font-size: 1.75rem; line-height: 1.2; font-weight: 700; margin: 0.15rem 0 0.6rem; text-wrap: balance; }
 .article-kind { color: var(--accent); font-weight: 600; font-size: 0.9375rem; }
 .article-meta { color: var(--soft); font-size: 0.9375rem; line-height: 1.5; }
 .article-note { margin-top: 0.9rem; padding: 0.7rem 0.9rem; border-radius: 0.6rem; background: var(--tint); font-size: 0.9375rem; line-height: 1.5; }
@@ -37,5 +41,5 @@
 .article th, .article td { text-align: start; vertical-align: top; padding: 0.55rem 0.9rem 0.55rem 0; border-bottom: 1px solid var(--line); min-width: 6rem; }
 .article th { color: var(--soft); font-weight: 600; }
 .article-wrap footer { border-top: 1px solid var(--line); padding-top: 1rem; color: var(--soft); font-size: 0.875rem; line-height: 1.5; }
-.article-state { padding-top: 25vh; text-align: center; color: var(--soft); } .article-state h1 { color: var(--ink); }
+.article-state { padding-top: 25vh; text-align: center; color: var(--soft); } .article-state h1 { font-size: 1.75rem; line-height: 1.2; font-weight: 700; margin-bottom: 0.6rem; } .article-state h1 { color: var(--ink); }
 .article-state button { margin-top: 1.25rem; min-height: 2.75rem; padding: 0 1.25rem; border: 1px solid var(--line); border-radius: 0.6rem; color: var(--ink); }

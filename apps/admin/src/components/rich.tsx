@@ -9,8 +9,10 @@ export function SafeLink({ href, children }: { href?: string | undefined; childr
   return <a href={url.href} target="_blank" rel="noopener noreferrer nofollow">{children}{!bare && <span className="host"> ({url.hostname.replace(/^www\./, "")})</span>}</a>;
 }
 
-/** Shows an answer whether it was written for WhatsApp (*bold*) or for a web page (Markdown). */
+/** Reads an answer whether it was written for WhatsApp (*bold*, one line per point) or for a web page (Markdown). */
+export const toMarkdown = (text: string) => text.replace(/(^|[\s(>-])\*(?![\s*])([^*\n]+?)\*(?!\*)/gm, "$1**$2**").replace(/([^\n|])\n(?=[^\n|#-])/g, "$1  \n");
+
 export function Rich({ text }: { text: string }) {
-  const md = text.replace(/(^|[\s(>-])\*(?![\s*])([^*\n]+?)\*(?!\*)/gm, "$1**$2**").replace(/([^\n|])\n(?=[^\n|#-])/g, "$1  \n");
+  const md = toMarkdown(text);
   return <div className="rich text-sm" dir="auto"><Markdown remarkPlugins={[remarkGfm]} disallowedElements={["img"]} components={{ a: ({ href, children }) => <SafeLink href={href}>{children}</SafeLink> }}>{md}</Markdown></div>;
 }

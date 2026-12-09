@@ -1,8 +1,8 @@
 @import "tailwindcss";
 @theme {
-  --color-accent: #0f766e; --color-accent-soft: #e3f3f0; --color-on-accent: #ffffff;
-  --color-ink: #1c1f23; --color-soft: #5f6770; --color-line: #e4e7ea;
-  --color-page: #f7f8f9; --color-card: #ffffff; --color-hover: #f2f4f5;
+  --color-accent: #111111; --color-accent-soft: #ececec; --color-on-accent: #ffffff;
+  --color-ink: #111111; --color-soft: #666666; --color-line: #e5e5e5;
+  --color-page: #fafafa; --color-card: #ffffff; --color-hover: #f3f3f3;
   --color-green-soft: #e7f6ec; --color-green-ink: #166534;
   --color-amber-soft: #fef5e0; --color-amber-ink: #854d0e;
   --color-red-soft: #fdecec; --color-red-ink: #b42318; --color-red-line: #f5c6c2;
@@ -10,9 +10,9 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-accent: #4fc1b2; --color-accent-soft: #17322f; --color-on-accent: #07211d;
-    --color-ink: #e6e8ea; --color-soft: #9ea6ae; --color-line: #2c3136;
-    --color-page: #111416; --color-card: #191d20; --color-hover: #23282c;
+    --color-accent: #f2f2f2; --color-accent-soft: #2a2a2a; --color-on-accent: #111111;
+    --color-ink: #ededed; --color-soft: #a3a3a3; --color-line: #2e2e2e;
+    --color-page: #0a0a0a; --color-card: #161616; --color-hover: #222222;
     --color-green-soft: #14301f; --color-green-ink: #86dba5;
     --color-amber-soft: #352910; --color-amber-ink: #f0c46a;
     --color-red-soft: #3a1a18; --color-red-ink: #f5a097; --color-red-line: #5c2b27;

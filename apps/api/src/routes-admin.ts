@@ -128,8 +128,10 @@ export async function adminRoutes(app: FastifyInstance, d: ApiDeps) {
     const result = (await job.isCompleted()) ? job.returnvalue as AskResult | null : null;
     if (!result) return { done: false };
     if ("message" in result) return { done: true, message: result.message.replace(/\*/g, "") };
-    const [a] = await db.select({ text: summaries.text }).from(summaries).where(eq(summaries.id, result.answerId));
-    return { done: true, text: a?.text ?? "", answerId: result.answerId };
+    const [a] = await db.select({ text: summaries.text, kind: summaries.kind, createdAt: summaries.createdAt, startSeq: summaries.startSeq, endSeq: summaries.endSeq, group: groups.name })
+      .from(summaries).innerJoin(groups, eq(groups.id, summaries.groupId)).where(eq(summaries.id, result.answerId));
+    if (!a) return { done: true, message: "That answer was deleted." };
+    return { done: true, answerId: result.answerId, ...a };
   });
 
   // Groups
@@ -272,7 +274,8 @@ export async function adminRoutes(app: FastifyInstance, d: ApiDeps) {
     if (a.kind === "explain" || a.startSeq === null || a.endSeq === null) throw new HttpError(400, "Only summaries and recaps can be shared");
     const key = shareKey(id);
     await db.delete(pages).where(and(eq(pages.key, key), lt(pages.expiresAt, new Date()))); // an expired one would block the new link
-    await createPage(db, { key, groupId: a.groupId, kind: a.kind, markdown: a.text, messageCount: Math.max(1, a.endSeq - a.startSeq + 1), startSeq: a.startSeq, endSeq: a.endSeq, days: readSettings(row.settings).linkDays });
+    const note = /^_([^_\n]+)_\n\n/.exec(a.text); // the worker's "this covers the last 24 hours" goes in the page's note box
+    await createPage(db, { key, groupId: a.groupId, kind: a.kind, markdown: note ? a.text.slice(note[0].length) : a.text, note: note?.[1] ?? "", messageCount: Math.max(1, a.endSeq - a.startSeq + 1), startSeq: a.startSeq, endSeq: a.endSeq, days: readSettings(row.settings).linkDays });
     const p = await pageByKey(db, key);
     if (!p) throw new HttpError(500, "Couldn't make the link");
     await audit(d, req, "answer.share", { id });

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { Article, splitNote } from "@/components/article";
 import { GroupFilter } from "@/components/group-filter";
 import { Rich } from "@/components/rich";
 import { Share, type Shared } from "@/components/share";
@@ -16,6 +17,13 @@ function title(a: Answer) {
   if (a.kind === "explain") return <>{who} asked about <b className="font-medium">{a.term}</b></>;
   if (a.kind === "recap") return a.reader ? <>Test recap for {who}</> : <>Recap of <b className="font-medium">{a.group}</b></>;
   return <>{who} asked for a summary</>;
+}
+
+/** An answer opened up, laid out like its public page. */
+function Read({ a }: { a: Answer }) {
+  const { note, body } = splitNote(a.text);
+  return <div className="article-card"><Article kind={a.kind} title={a.kind === "explain" ? a.term ?? "" : a.group} createdAt={a.createdAt} note={note} markdown={body}
+    messageCount={a.startSeq !== null && a.endSeq !== null ? a.endSeq - a.startSeq + 1 : null} /></div>;
 }
 
 function List({ kind, group, q }: { kind: string; group: string; q: string }) {
@@ -40,7 +48,7 @@ function List({ kind, group, q }: { kind: string; group: string; q: string }) {
     <p className="text-sm text-soft">{when(a.createdAt)}, {a.group}, {a.level} level{a.startSeq !== null && a.endSeq !== null ? `, messages #${a.startSeq} to #${a.endSeq}` : ""}</p>
     <p className="mt-1.5 line-clamp-2 text-sm group-open:hidden" dir="auto">{a.text.replace(/[*#_]/g, "")}</p>
     <span className="mt-1 block text-sm text-accent group-open:hidden">Read it all</span><span className="mt-1 hidden text-sm text-accent group-open:block">Close</span>
-  </summary><div className="mt-3 rounded-lg bg-hover p-4"><Rich text={a.text} /></div>{a.kind !== "explain" && <div className="mt-3"><Share answerId={a.id} shared={a.share} /></div>}</details></li>)}</ul>
+  </summary><div className="mt-3"><Read a={a} /></div>{a.kind !== "explain" && <div className="mt-3"><Share answerId={a.id} shared={a.share} /></div>}</details></li>)}</ul>
     {more && <div className="mt-4 text-center"><Button onClick={() => void load(rows.at(-1)!.id)}>Load older</Button></div>}</Card>;
 }
 

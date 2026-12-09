@@ -183,13 +183,13 @@ describe("panel", () => {
     expect((await call("GET", `/pages/${token}`)).statusCode).toBe(404);
   });
   it("shares a summary publicly, once, until it's turned off", async () => {
-    const [s, e] = await env.db.insert(summaries).values([{ groupId, level: "expert", startSeq: 1, endSeq: 2, text: "## Shared" }, { kind: "explain", term: "ROI", groupId, level: "beginner", text: "x" }]).returning();
+    const [s, e] = await env.db.insert(summaries).values([{ groupId, level: "expert", startSeq: 1, endSeq: 2, text: "_This covers the last 24 hours._\n\n## Shared" }, { kind: "explain", term: "ROI", groupId, level: "beginner", text: "x" }]).returning();
     const share = (id: number, cookie2 = cookie) => call("POST", `/answers/${id}/share`, { cookie: cookie2 });
     const first = (await share(s!.id)).json();
     expect(first.token).toMatch(/^[\w-]{20,}$/);
     expect((await share(s!.id)).json().token).toBe(first.token);
     const page = (await call("GET", `/pages/${first.token}`)).json();
-    expect(page).toMatchObject({ markdown: "## Shared", kind: "summary", messageCount: 2, group: "Founders" });
+    expect(page).toMatchObject({ markdown: "## Shared", note: "This covers the last 24 hours.", kind: "summary", messageCount: 2, group: "Founders" });
     const listed = (await call("GET", "/answers", { cookie })).json().find((a: { id: number }) => a.id === s!.id);
     expect(listed.share).toMatchObject({ id: first.id, token: first.token });
     expect((await share(e!.id)).statusCode).toBe(400);
