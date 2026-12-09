@@ -14,7 +14,8 @@ export type ExplainJob = Asker & { type: "explain"; groupId: number; term: strin
 /** What an admin sees when a question asked in the panel is done: a saved answer, or a reason there isn't one. */
 export type AskResult = { answerId: number } | { message: string };
 /** `testMemberId` sends the recap to that person only. `runId` marks an extra one an admin asked for. */
-export type RecapJob = { type: "recap"; groupId: number; day: string; testMemberId?: number; runId?: string };
+/** `until` is when the recap was due (ISO); it covers the hours before it. Without it, the hours before now. */
+export type RecapJob = { type: "recap"; groupId: number; day: string; until?: string; testMemberId?: number; runId?: string };
 export type TaskJob = SummariseJob | ExplainJob | RecapJob | { type: "tick" };
 export type OutboxJob = { jid: string; text: string; mentions?: string[] };
 

@@ -57,6 +57,8 @@ The `/` commands also work in a DM to the bot.
 
 It's off by default. In the panel, open a group and find **Daily recap**. Set the time (9 PM Kathmandu time unless changed), the days, how many hours it covers, and whether it goes to subscribers by DM or to the group.
 
+It covers the hours before its set time, so a 3 AM recap covering 27 hours gets all of the day before. It's skipped when fewer than 10 messages were sent (change this with **Skip if fewer messages than**), and covers at most **Most messages per summary**.
+
 ## Use it just for yourself
 
 1. In the panel, open **Settings** and turn on **Only me**. Do this before linking your number, or the bot will answer people as you.

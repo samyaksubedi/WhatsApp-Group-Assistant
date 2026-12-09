@@ -24,5 +24,6 @@ export function planStagger(n: number, o: StaggerOptions, random: () => number =
   return times.map((s) => Math.round(s * scale * 1000));
 }
 
-const GREETINGS = ["Here's today's recap", "Your daily recap is ready", "Today in the group", "What happened today", "Daily catch-up", "Your recap for today"];
+// No "today": a recap made after midnight covers the day before.
+const GREETINGS = ["Here's your recap", "Your daily recap is ready", "Recap time", "What happened in the group", "Daily catch-up", "Your recap is here"];
 export const greeting = (random: () => number = Math.random) => GREETINGS[Math.floor(random() * GREETINGS.length)]!;

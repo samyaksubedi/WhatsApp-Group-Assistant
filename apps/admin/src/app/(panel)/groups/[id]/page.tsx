@@ -32,7 +32,7 @@ export default function GroupPage() {
   const days = Array.isArray(s.recapDays) ? s.recapDays : WEEK;
   const [h, m] = String(s.recapTime).split(":").map(Number);
   const clock = new Date(2000, 0, 1, h, m).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-  const schedule = !days.length ? "No days are chosen, so there's no recap." : `${days.length === 7 ? "Every day" : `Every ${days.map((x) => DAYS[x]).join(", ")}`} at ${clock} (${s.timezone}), covering the last ${s.recapHours} hours.`;
+  const schedule = !days.length ? "No days are chosen, so there's no recap." : `${days.length === 7 ? "Every day" : `Every ${days.map((x) => DAYS[x]).join(", ")}`} at ${clock} (${s.timezone}), covering the ${s.recapHours} hours before then.${Number(s.recapMinMessages) > 0 ? ` Skipped when fewer than ${s.recapMinMessages} messages were sent.` : ""}`;
   const subscribers = people?.filter((p) => p.active && p.subscribed).length ?? 0;
   const dirty = JSON.stringify(s) !== JSON.stringify(g.settings);
   const on = g.status === "active";
@@ -55,7 +55,8 @@ export default function GroupPage() {
         <div className={`mt-4 ${grid}`}>
           <Field label="Time"><Input type="time" value={String(s.recapTime)} onChange={(e) => set("recapTime", e.target.value)} /></Field>
           <Field label="Timezone"><Input list="zones" value={String(s.timezone)} onChange={(e) => set("timezone", e.target.value)} /><datalist id="zones">{["Asia/Kathmandu", ...Intl.supportedValuesOf("timeZone")].map((z) => <option key={z} value={z} />)}</datalist></Field>
-          {num("recapHours", "Covers the last (hours)", "24 is one full day")}
+          {num("recapHours", "Covers the last (hours)", "24 is one full day. At 3 AM, 27 covers all of the day before")}
+          {num("recapMinMessages", "Skip if fewer messages than", "Saves AI on quiet days. 0 never skips")}
           {!solo && pick("recapDelivery", "Send it to", [["dm", "Subscribers, by DM"], ["group", "The group, one post"]], "A group post carries less ban risk")}
           {!solo && pick("recapFormat", "Send it as", [["text", "Full text"], ["link", "A link to a web page"]])}
         </div>

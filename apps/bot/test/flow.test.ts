@@ -5,7 +5,7 @@ import { nameOf, type TaskJob } from "@wa/core";
 import { acquireBotLock, adminUsers, blocks, botState, eraseEverything, eraseMember, findMember, groups, members, memberTermsSeen, messages, pages, publicPage, recaps, saveMessage, setMembership, setState, setSubscribed, summaries, upsertGroup, usage, type Group } from "@wa/db";
 import { DB_URL, fakeLlm, fresh, log } from "../../../test/helpers.ts";
 import { enrich } from "../../worker/src/enrich.ts";
-import { localTime, recap, tick } from "../../worker/src/recap.ts";
+import { localTime, period, recap, tick } from "../../worker/src/recap.ts";
 import { explainTerm, summarise } from "../../worker/src/summarise.ts";
 import { postgresAuth } from "../src/auth-store.ts";
 import { extract } from "../src/extract.ts";
@@ -219,6 +219,7 @@ describe("media", () => {
 describe("recap", () => {
   it("makes one version per level and staggers the DMs", async () => {
     await env.db.delete(recaps);
+    await env.db.update(groups).set({ settings: { recapMinMessages: 0 } }).where(eq(groups.id, group.id));
     for (let i = 0; i < 6; i++) {
       await handleMessage(d, wa({ participant: `50${i}@lid` }, { conversation: `hello ${i}` }, { pushName: `P${i}` }));
       const m = (await findMember(env.db, { lid: `50${i}@lid` }))!;
@@ -236,7 +237,7 @@ describe("recap", () => {
     for (let i = 1; i < 5; i++) expect(times[i]! - times[i - 1]!).toBeGreaterThan(19_000);
   });
   it("sends an extra recap without replacing the day's own", async () => {
-    await env.db.update(groups).set({ settings: { recapDelivery: "group" } }).where(eq(groups.id, group.id));
+    await env.db.update(groups).set({ settings: { recapDelivery: "group", recapMinMessages: 0 } }).where(eq(groups.id, group.id));
     await say(RAVI, "hi");
     const job = { type: "recap" as const, groupId: group.id, day: "2026-12-08", runId: "now1" };
     await recap(wdeps(), job);
@@ -260,8 +261,48 @@ describe("recap", () => {
     expect(localTime(new Date("2026-12-08T15:20:00Z"), "Asia/Kathmandu")).toEqual({ day: "2026-12-08", minutes: 21 * 60 + 5 });
     await tick(wdeps(), new Date("2026-12-08T15:10:00Z"));
     expect(await tasks()).toHaveLength(0);
-    for (let i = 0; i < 3; i++) await tick(wdeps(), new Date("2026-12-08T15:20:00Z"));
-    expect(await tasks()).toHaveLength(1);
+    for (let i = 0; i < 3; i++) await tick(wdeps(), new Date("2026-12-08T15:20:30Z"));
+    const queued = await tasks();
+    expect(queued).toHaveLength(1);
+    expect(queued[0]!.data).toMatchObject({ day: "2026-12-08", until: "2026-12-08T15:15:00.000Z" }); // when it was due, 21:00 there
+  });
+  const at = (iso: string, text: string) => saveMessage(env.db, { groupId: group.id, waId: `w${++n}`, type: "text", text, sentAt: new Date(iso) });
+  it("covers the hours before it was due, even when it runs late", async () => {
+    await env.db.update(groups).set({ settings: { recapHours: 27, recapMinMessages: 0, timezone: "Asia/Kathmandu", recapDelivery: "group" } }).where(eq(groups.id, group.id));
+    await at("2026-12-08T18:00:00Z", "before the window"); // 23:45 on the 8th, there
+    await at("2026-12-08T18:20:00Z", "first of the day"); // 00:05 on the 9th
+    await at("2026-12-09T21:10:00Z", "last of the day"); // 02:55 on the 10th
+    await at("2026-12-09T21:20:00Z", "after it was due"); // 03:05 on the 10th
+    const { llm, calls } = fakeLlm();
+    await recap(wdeps(llm), { type: "recap", groupId: group.id, day: "2026-12-10", until: "2026-12-09T21:15:00.000Z" }); // 03:00 on the 10th
+    expect(calls[0]!.user).toContain("first of the day");
+    expect(calls[0]!.user).toContain("last of the day");
+    expect(calls[0]!.user).not.toContain("before the window");
+    expect(calls[0]!.user).not.toContain("after it was due");
+    const [saved] = await env.db.select().from(summaries);
+    expect(saved).toMatchObject({ startSeq: 2, endSeq: 3 });
+    expect(saved!.text).toMatch(/^_Covers Wed 9 Dec, 12:00 AM to Thu 10 Dec, 3:00 AM\._\n\n/);
+  });
+  it("skips a quiet day, unless asked for one", async () => {
+    await env.db.update(groups).set({ settings: { recapDelivery: "group" } }).where(eq(groups.id, group.id));
+    for (let i = 0; i < 3; i++) await say(RAVI, `hi ${i}`);
+    const { llm, calls } = fakeLlm();
+    await recap(wdeps(llm), { type: "recap", groupId: group.id, day: "2026-12-08" });
+    expect(calls).toHaveLength(0);
+    expect(await env.db.select().from(summaries)).toHaveLength(0);
+    await recap(wdeps(llm), { type: "recap", groupId: group.id, day: "2026-12-08", runId: "now1" });
+    expect(await env.db.select().from(summaries)).toHaveLength(1);
+  });
+  it("covers only the latest messages on a very busy day", async () => {
+    await env.db.update(groups).set({ settings: { maxMessages: 50, recapMinMessages: 0, recapDelivery: "group" } }).where(eq(groups.id, group.id));
+    for (let i = 0; i < 60; i++) await at(new Date(Date.now() - (60 - i) * 1000).toISOString(), `m${i}`);
+    await recap(wdeps(), { type: "recap", groupId: group.id, day: "2026-12-08" });
+    const [saved] = await env.db.select().from(summaries);
+    expect(saved).toMatchObject({ startSeq: 11, endSeq: 60 });
+    expect(saved!.text).toContain("covers the latest 50 messages");
+  });
+  it("names the period it covers in the group's time", () => {
+    expect(period(new Date("2026-12-08T18:15:00Z"), new Date("2026-12-09T21:15:00Z"), "Asia/Kathmandu")).toBe("Wed 9 Dec, 12:00 AM to Thu 10 Dec, 3:00 AM");
   });
 });
 
@@ -299,7 +340,7 @@ describe("summary links", () => {
     expect((await outbox()).map((s) => s.jid)).toEqual([RAVI.participantAlt]);
   });
   it("shares one recap page per level, and stops working when it expires", async () => {
-    await settings({ recapFormat: "link" });
+    await settings({ recapFormat: "link", recapMinMessages: 0 });
     for (const p of [RAVI, PRIYA]) { await say(p, "hi"); await setSubscribed(env.db, (await findMember(env.db, { lid: p.participant }))!.id, [group.id], true); }
     const { llm, calls } = fakeLlm();
     for (let i = 0; i < 2; i++) await recap(wdeps(llm), { type: "recap", groupId: group.id, day: "2026-12-08" });
@@ -368,7 +409,7 @@ describe("only me mode", () => {
   it("keeps the daily recap in the panel, once", async () => {
     for (const delivery of ["dm", "group"]) {
       await env.db.delete(recaps); await env.db.delete(summaries);
-      await env.db.update(groups).set({ settings: { recapDelivery: delivery, recapFormat: "link" } }).where(eq(groups.id, group.id));
+      await env.db.update(groups).set({ settings: { recapDelivery: delivery, recapFormat: "link", recapMinMessages: 0 } }).where(eq(groups.id, group.id));
       await say(RAVI, "hi");
       await setSubscribed(env.db, (await findMember(env.db, { lid: RAVI.participant }))!.id, [group.id], true);
       for (let i = 0; i < 2; i++) await recap(wdeps(), { type: "recap", groupId: group.id, day: "2026-12-08" });

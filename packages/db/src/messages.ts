@@ -72,6 +72,13 @@ export async function pendingInRange(db: Db, groupId: number, from: number, to: 
   return r!.n;
 }
 
+/** The last message sent at or before `until`, or null when there is none. */
+export async function lastSeqUntil(db: Db, groupId: number, until: Date): Promise<number | null> {
+  const [r] = await db.select({ seq: sql<number | null>`max(${messages.seq})` }).from(messages)
+    .where(and(eq(messages.groupId, groupId), lte(messages.sentAt, until)));
+  return r?.seq ?? null;
+}
+
 /** The first message sent after `since`, or null when there is none. */
 export async function firstSeqAfter(db: Db, groupId: number, since: Date): Promise<number | null> {
   const [r] = await db.select({ seq: sql<number | null>`min(${messages.seq})` }).from(messages)

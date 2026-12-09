@@ -4,6 +4,10 @@ A bot that sits in a WhatsApp group, stores every message, and explains what you
 
 Status: **built (v6)** and deployed. Starting with one group (the founders group, ~70 members), but built multi-group from day one.
 
+Changes in v6.1:
+- **Recap window**: the tick puts `until` (when the recap was due) on the job, and the recap covers `recapHours` before it, by `sentAt`. A late run covers the same messages. The `recaps.day` key is still the date it was due, so recaps made before this change aren't mistaken for new ones.
+- **Recap limits**: a scheduled recap is skipped below `recapMinMessages` (default 10), checked before any AI call; extra and test recaps never are. It's capped at `maxMessages`, the latest ones, like summaries. The covered period, and the cap if hit, go in the page note and in front of the saved and sent text.
+
 Changes in v6:
 - **One layout for answers**: `components/article.tsx` draws the public page, the Summarise result and an opened answer in Answers, so they always match. The panel and the pages are black and white.
 - **Share publicly** (owners only): `POST /v1/answers/:id/share` turns a saved summary or recap into a summary-link page (`/s/<token>`), with the group's link expiry. The page key is `share-<answer id>`, so asking twice gives the same link; Stop sharing deletes the page, and sharing again makes a new token. Explanations can't be shared: they cover no range of messages, so deleting a message couldn't take the page down.

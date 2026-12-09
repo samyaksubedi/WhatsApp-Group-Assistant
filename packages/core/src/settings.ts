@@ -32,6 +32,8 @@ export const groupSettingsSchema = z.object({
   /** 0 is Sunday. */
   recapDays: z.array(z.number().int().min(0).max(6)).max(7).default([0, 1, 2, 3, 4, 5, 6]),
   recapHours: z.number().int().min(1).max(168).default(24),
+  /** A scheduled recap is skipped when fewer messages than this were sent in its window. */
+  recapMinMessages: z.number().int().min(0).max(1000).default(10),
   recapDelivery: z.enum(["dm", "group"]).default("dm"),
   recapDiscussions: toggle(true),
   recapDecisions: toggle(true),
