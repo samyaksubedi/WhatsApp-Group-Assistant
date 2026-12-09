@@ -2,13 +2,14 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Rich } from "@/components/rich";
+import { Share } from "@/components/share";
 import { Button, Card, Chips, Empty, Field, Input, Loading, Page, Select } from "@/components/ui";
 import { api, useApi } from "@/lib/api";
 import { useOwner } from "@/lib/me";
 
 type Group = { id: number; name: string; status: string; messages: number };
 type Range = "new" | "50" | "200" | "8h" | "today" | "custom";
-type Result = { done: boolean; text?: string; message?: string };
+type Result = { done: boolean; text?: string; message?: string; answerId?: number };
 const RANGES: { value: Range; label: string }[] = [{ value: "new", label: "New since last time" }, { value: "50", label: "Last 50 messages" }, { value: "200", label: "Last 200" }, { value: "8h", label: "Last 8 hours" }, { value: "today", label: "Today" }, { value: "custom", label: "Other" }];
 
 function rangeOf(r: Range, custom: number) {
@@ -28,7 +29,7 @@ export default function Ask() {
   const [length, setLength] = useState("normal");
   const [term, setTerm] = useState("");
   const [busy, setBusy] = useState<"" | "summarise" | "explain">("");
-  const [result, setResult] = useState<{ title: string; text?: string; message?: string } | null>(null);
+  const [result, setResult] = useState<{ title: string; kind?: "summarise" | "explain"; text?: string; message?: string; answerId?: number } | null>(null);
   const gone = useRef(false);
   const out = useRef<HTMLDivElement>(null);
   useEffect(() => { gone.current = false; return () => { gone.current = true; }; }, []);
@@ -48,7 +49,7 @@ export default function Ask() {
         await new Promise((r) => setTimeout(r, 1500));
         if (gone.current) return;
         const r = await api<Result>(`/ask/${id}`);
-        if (r.done) return setResult({ title, ...r });
+        if (r.done) return setResult({ title, kind: type, ...r });
         if (Date.now() > until) return setResult({ title, message: "This is taking longer than usual. It will show up in Answers when it's ready." });
       }
     } catch (e) {
@@ -76,7 +77,7 @@ export default function Ask() {
         <Button type="submit" className="shrink-0" disabled={Boolean(busy) || !term.trim()}>{busy === "explain" ? "Explaining…" : "Explain"}</Button>
       </form>
     </Card>
-    <div ref={out} aria-live="polite" className="scroll-mb-28">{result && <Card title={result.title}>{result.text ? <Rich text={result.text} /> : <p className="text-sm text-soft">{result.message}</p>}</Card>}</div>
+    <div ref={out} aria-live="polite" className="scroll-mb-28">{result && <Card title={result.title}>{result.text ? <><Rich text={result.text} />{result.kind === "summarise" && result.answerId && <div className="mt-4 border-t border-line pt-4"><Share key={result.answerId} answerId={result.answerId} /></div>}</> : <p className="text-sm text-soft">{result.message}</p>}</Card>}</div>
     <p className="text-sm text-soft">Only admins see these. They&apos;re also saved in <Link href="/answers" className="text-accent hover:underline">Answers</Link>.</p>
   </Page>;
 }

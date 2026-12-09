@@ -2,7 +2,7 @@ import { Redis } from "ioredis";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { redisConnection, type Config } from "@wa/core";
 import { adminUsers, createPage, getState, groups, members, saveMessage, setMembership, resolveMember, setState, summaries, upsertGroup } from "@wa/db";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { fresh, log, REDIS_URL } from "../../../test/helpers.ts";
 import { buildApp } from "../src/app.ts";
 import { hashPassword } from "../src/auth.ts";
@@ -181,6 +181,26 @@ describe("panel", () => {
     expect((await call("DELETE", `/pages/${pages[0].id}`)).statusCode).toBe(401);
     expect((await call("DELETE", `/pages/${pages[0].id}`, { cookie })).statusCode).toBe(200);
     expect((await call("GET", `/pages/${token}`)).statusCode).toBe(404);
+  });
+  it("shares a summary publicly, once, until it's turned off", async () => {
+    const [s, e] = await env.db.insert(summaries).values([{ groupId, level: "expert", startSeq: 1, endSeq: 2, text: "## Shared" }, { kind: "explain", term: "ROI", groupId, level: "beginner", text: "x" }]).returning();
+    const share = (id: number, cookie2 = cookie) => call("POST", `/answers/${id}/share`, { cookie: cookie2 });
+    const first = (await share(s!.id)).json();
+    expect(first.token).toMatch(/^[\w-]{20,}$/);
+    expect((await share(s!.id)).json().token).toBe(first.token);
+    const page = (await call("GET", `/pages/${first.token}`)).json();
+    expect(page).toMatchObject({ markdown: "## Shared", kind: "summary", messageCount: 2, group: "Founders" });
+    const listed = (await call("GET", "/answers", { cookie })).json().find((a: { id: number }) => a.id === s!.id);
+    expect(listed.share).toMatchObject({ id: first.id, token: first.token });
+    expect((await share(e!.id)).statusCode).toBe(400);
+    expect((await share(99999)).statusCode).toBe(404);
+    expect((await share(s!.id, await login("viewer@x.com"))).statusCode).toBe(403);
+    expect((await call("POST", `/answers/${s!.id}/share`)).statusCode).toBe(401);
+    await call("DELETE", `/pages/${first.id}`, { cookie });
+    expect((await call("GET", `/pages/${first.token}`)).statusCode).toBe(404);
+    expect((await call("GET", "/answers", { cookie })).json().find((a: { id: number }) => a.id === s!.id).share).toBeNull();
+    expect((await share(s!.id)).json().token).not.toBe(first.token);
+    await env.db.delete(summaries).where(inArray(summaries.id, [s!.id, e!.id])); // the next test counts panel summaries
   });
   it("answers questions in the panel", async () => {
     const ask = async (body: object) => call("POST", "/ask", { cookie, body: { groupId, level: "expert", ...body } });

@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, gte, ilike, inArray, isNull, lt, max, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, ilike, inArray, isNull, lt, max, or, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import QRCode from "qrcode";
 import { z } from "zod";
 import { cleanName, cleanText, groupSettingsSchema, LEVELS, nameOf, readSettings, type AskResult, type SummariseRange } from "@wa/core";
-import { adminUsers, auditLog, blocks, dropBlocksAt, dropPagesAt, eraseEverything, eraseMember, getState, groupMembers, groups, isPrivate, memberNameHistory, members, messages, pages, setState, summaries, usage, type BotStatus } from "@wa/db";
+import { adminUsers, auditLog, blocks, createPage, dropBlocksAt, dropPagesAt, eraseEverything, eraseMember, getState, groupMembers, groups, isPrivate, memberNameHistory, members, messages, pageByKey, pages, setState, summaries, usage, type BotStatus } from "@wa/db";
 import { audit, HttpError, idParam, type ApiDeps } from "./app.ts";
 import { createResetToken, normalEmail } from "./auth.ts";
 
@@ -18,6 +18,8 @@ const PAGE = 50;
 const like = (q: string) => `%${q.replace(/[\\%_]/g, "\\$&")}%`;
 const startOfDay = () => { const t = new Date(); t.setUTCHours(0, 0, 0, 0); return t; };
 const daysAgo = (n: number) => new Date(startOfDay().getTime() - n * 86_400_000);
+/** The page an admin made to share an answer publicly. */
+const shareKey = (answerId: number) => `share-${answerId}`;
 
 export async function adminRoutes(app: FastifyInstance, d: ApiDeps) {
   const { db, queues } = d;
@@ -127,7 +129,7 @@ export async function adminRoutes(app: FastifyInstance, d: ApiDeps) {
     if (!result) return { done: false };
     if ("message" in result) return { done: true, message: result.message.replace(/\*/g, "") };
     const [a] = await db.select({ text: summaries.text }).from(summaries).where(eq(summaries.id, result.answerId));
-    return { done: true, text: a?.text ?? "" };
+    return { done: true, text: a?.text ?? "", answerId: result.answerId };
   });
 
   // Groups
@@ -250,15 +252,31 @@ export async function adminRoutes(app: FastifyInstance, d: ApiDeps) {
   // Everything the bot wrote for people
   app.get("/answers", async (req) => {
     const { groupId, q, before, kind } = answerQuery.parse(req.query);
-    const rows = await db.select({ a: summaries, m: members, group: groups.name }).from(summaries)
+    const rows = await db.select({ a: summaries, m: members, group: groups.name, share: { id: pages.id, token: pages.token, expiresAt: pages.expiresAt } }).from(summaries)
       .innerJoin(groups, eq(groups.id, summaries.groupId)).leftJoin(members, eq(members.id, summaries.memberId))
+      .leftJoin(pages, and(eq(pages.key, sql`'share-' || ${summaries.id}`), gt(pages.expiresAt, new Date())))
       .where(and(groupId ? eq(summaries.groupId, groupId) : undefined, kind ? eq(summaries.kind, kind) : undefined, before ? lt(summaries.id, before) : undefined,
         q ? or(...[summaries.text, summaries.term, members.customName, members.pushName].map((c) => ilike(c, like(q)))) : undefined))
       .orderBy(desc(summaries.id)).limit(PAGE);
-    return rows.map(({ a, m, group }) => ({
+    return rows.map(({ a, m, group, share }) => ({
       id: a.id, kind: a.kind, term: a.term, level: a.level, text: a.text, group, reader: m ? nameOf(m).name : null, createdAt: a.createdAt,
-      startSeq: a.startSeq, endSeq: a.endSeq,
+      startSeq: a.startSeq, endSeq: a.endSeq, share: share?.token ? share : null,
     }));
+  });
+  // A public link to a summary or recap, made from the panel. Asking again gives the same link.
+  app.post("/answers/:id/share", async (req) => {
+    const id = idParam(req);
+    const [row] = await db.select({ a: summaries, settings: groups.settings }).from(summaries).innerJoin(groups, eq(groups.id, summaries.groupId)).where(eq(summaries.id, id));
+    if (!row) throw new HttpError(404, "Answer not found");
+    const { a } = row;
+    if (a.kind === "explain" || a.startSeq === null || a.endSeq === null) throw new HttpError(400, "Only summaries and recaps can be shared");
+    const key = shareKey(id);
+    await db.delete(pages).where(and(eq(pages.key, key), lt(pages.expiresAt, new Date()))); // an expired one would block the new link
+    await createPage(db, { key, groupId: a.groupId, kind: a.kind, markdown: a.text, messageCount: Math.max(1, a.endSeq - a.startSeq + 1), startSeq: a.startSeq, endSeq: a.endSeq, days: readSettings(row.settings).linkDays });
+    const p = await pageByKey(db, key);
+    if (!p) throw new HttpError(500, "Couldn't make the link");
+    await audit(d, req, "answer.share", { id });
+    return { id: p.id, token: p.token, expiresAt: p.expiresAt };
   });
 
   // Summaries

@@ -4,6 +4,7 @@ Newest first. Add an entry with every push.
 
 ## 2026-12-09
 
+- **Share publicly**: a summary or recap made in the panel, or listed in Answers, can be turned into a public link to copy or share. Anyone with the link can read it without logging in, until it expires or you click Stop sharing
 - **Members screen**: shows WhatsApp @usernames, for people who hide their number
 - **Groups screen**: linked and not linked groups are listed separately, with Link and Unlink buttons (these replace Approve, Turn on and Turn off)
 

@@ -5,6 +5,7 @@ A bot that sits in a WhatsApp group, stores every message, and explains what you
 Status: **built (v6)** and deployed. Starting with one group (the founders group, ~70 members), but built multi-group from day one.
 
 Changes in v6:
+- **Share publicly** (owners only): `POST /v1/answers/:id/share` turns a saved summary or recap into a summary-link page (`/s/<token>`), with the group's link expiry. The page key is `share-<answer id>`, so asking twice gives the same link; Stop sharing deletes the page, and sharing again makes a new token. Explanations can't be shared: they cover no range of messages, so deleting a message couldn't take the page down.
 - **Only me mode**, one switch for the whole app (`bot_state` key `private`), for linking a personal number. The bot checks it in the database before every send, so nothing leaves the account while it's on.
 - **Summaries in the panel**: `POST /v1/ask` queues the same jobs members use, with `memberId: null`. The answer is saved and never sent.
 - **Unlink and delete all data** are in Settings. Ids aren't restarted after a delete, so a job still running can't touch new rows.
